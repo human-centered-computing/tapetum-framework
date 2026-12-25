@@ -1,0 +1,14 @@
+# Keep private and large experiment artifacts out of Git.
+datasets/*
+!datasets/.gitkeep
+models/*
+!models/.gitkeep
+eski/
+legacy/
+__pycache__/
+.ipynb_checkpoints/
+*.pth
+*.pt
+*.safetensors
+.env
+.DS_Store
