@@ -1,13 +1,13 @@
 # Retinex-Tapetum 2026
 
-A clean Colab-first research workspace within Tapetum Framework.
+A Colab-first research workspace within Tapetum Framework.
 
-## Planned structure
+## Directory structure
 
-- `source/`: shared Python source for dataset handling, model, training, evaluation and ablation.
-- `Retinex-Tapetum-2026-tr.ipynb`: Turkish Colab notebook.
-- `Retinex-Tapetum-2026-en.ipynb`: English Colab notebook.
+- `datasets/`: local or Colab datasets; empty in GitHub.
+- `models/`: local model weights and checkpoints.
+- `results/`: verified experiment result files and summaries selected for sharing.
+- `source/`: shared model, dataset, training and evaluation source code.
+- `ablation/`: ablation experiment code and configuration.
 
-User datasets, trained weights, and results are kept in each user's Colab workspace or personal Drive, not in this repository.
-
-This is an initial development draft. Training code, experimental validation and benchmark results are not yet ready. The previous Retinex-Tapetum source is preserved.
+Turkish and English Colab notebooks will be added alongside these folders. Personal data and large checkpoints remain outside GitHub. The previous Retinex-Tapetum source is preserved. Experimental validation is in progress.
