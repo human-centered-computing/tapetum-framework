@@ -119,6 +119,7 @@ def train_one(a,raw,c,tf,items,train_id):
             folder=out/phase;folder.mkdir(exist_ok=True)
             for ep in range(start_epoch if phase_index==start_phase else 0,n):
                 total,steps=0.,0
+                started=time.perf_counter()
                 lr=a.lr if ep<20 else a.lr/10.
                 for x,y in batches(items,a.batch,a.crop,a.seed,ep):
                     _,v=sess.run([op,loss],{m.input_low:x,m.input_high:y,m.lr:lr})
@@ -126,7 +127,7 @@ def train_one(a,raw,c,tf,items,train_id):
                     total+=float(v);steps+=1
                     if steps%20==0:print(f'{c}C {phase} epoch {ep+1}/{n} batch {steps}/{len(items)//a.batch}',flush=True)
                 if steps==0:raise ValueError('Batch larger than train split')
-                history.append({'phase':phase,'epoch':ep+1,'loss':total/steps})
+                history.append({'phase':phase,'epoch':ep+1,'loss':total/steps,'seconds':time.perf_counter()-started})
                 write_json(out/'history.json',history)
                 print(f'{c}C {phase} epoch {ep+1}/{n}, loss {total/steps:.6f}',flush=True)
                 if (ep+1)%a.save_every==0 or ep+1==n:
@@ -164,9 +165,17 @@ def test_one(a,raw,tf,items,train_id,c):
             path=tf.train.latest_checkpoint(str(folder/phase))
             if not path:raise FileNotFoundError(str(folder/phase))
             saver.restore(sess,path)
+        timing={}
+        params={'Decom':sum(int(np.prod(v.shape.as_list())) for v in m.var_Decom),
+                'Relight':sum(int(np.prod(v.shape.as_list())) for v in m.var_Relight)}
         for i,(key,p,q) in enumerate(items,1):
             x,y=pair_read(p,q)
-            r,l,d,s=sess.run([m.output_R_low,m.output_I_low,m.output_I_delta,m.output_S],{m.input_low:x[None]})
+            ops=[m.output_R_low,m.output_I_low,m.output_I_delta,m.output_S]
+            feed={m.input_low:x[None]}
+            # Warmup each shape once immediately before timed execution.
+            sess.run(ops,feed)
+            start=time.perf_counter();r,l,d,s=sess.run(ops,feed)
+            timing[key]=1000*(time.perf_counter()-start)
             r,l,d,s=[v[0] for v in (r,l,d,s)]
             if not all(np.isfinite(v).all() for v in (r,l,d,s)):raise ValueError('Nonfinite inference')
             if c==1:l=l[...,:1];d=d[...,:1]
@@ -174,7 +183,8 @@ def test_one(a,raw,tf,items,train_id,c):
             root=out/key;root.mkdir()
             for name,v in [('Input',x),('Normal',y),('Reflectance',r),('Illumination',l),('RelitIllumination',d),('Reconstruction',r*l),('EnhancedRaw',s),('Enhanced',enhanced)]:save_tensor(root/name,v)
             print(f'{c}C test {i}/{len(items)}: {key}',flush=True)
-        write_json(out/'complete.json',{'protocol':prot,'test':fingerprint(items)})
+        write_json(out/'complete.json',{'protocol':prot,'test':fingerprint(items),'timing_ms':timing,'params':params,'devices':[{'name':v.name,'type':v.device_type,'physical':v.physical_device_desc} for v in sess.list_devices()],
+            'training_history':json.loads((folder/'history.json').read_text())})
     finally:sess.close()
 
 NAMES={'psnr':'PSNR','ssim':'SSIM','lpips':'LPIPS','reflectance-noise':'Reflectance Noise (%)',
@@ -221,7 +231,7 @@ def compare(a):
         mask=flat_mask(x) if any(k in NOISE_COMPONENTS for k in selected) else None
         row=rows.setdefault(key,{})
         for key_m in selected:
-            if key_m=='visual':continue
+            if key_m in ('visual','performance'):continue
             values=[]
             for parts in pairs:
                 z=parts['Enhanced']
@@ -236,6 +246,25 @@ def compare(a):
             row[key_m]={'1C':v,'3C':w,'improvement':None if v is None or w is None else (w-v if key_m in ('psnr','ssim') else v-w)}
         if 'visual' in selected:visual_pair(folders,key,dest/'Visuals')
         print(f'Comparison {i}/{len(keys)}: {key}',flush=True)
+    if 'performance' in selected:
+        perf=[]
+        def stats(r):
+            arr=list(r['timing_ms'].values()); n=len(arr)
+            return {'DecomNet parameters':r['params']['Decom'],'RelightNet parameters':r['params']['Relight'],
+                'Total parameters':sum(r['params'].values()),'Mean latency (ms)':float(np.mean(arr)),
+                'Median latency (ms)':float(np.median(arr)),'FPS (total images / total seconds)':1000*n/sum(arr),
+                'Decom training seconds':sum(x['seconds'] for x in r['training_history'] if x['phase']=='Decom'),
+                'Relight training seconds':sum(x['seconds'] for x in r['training_history'] if x['phase']=='Relight')}
+        # Only compare timings as matched-device absolute figures; explicitly record devices.
+        first,second=map(stats,records)
+        comparable=records[0]['devices']==records[1]['devices']
+        for k,v in first.items():
+            w=second[k];perf.append({'metric':k,'1C':v,'3C':w,'difference_3C_minus_1C':w-v if (comparable or 'parameters' in k) else None})
+        with (dest/'performance.csv').open('w',newline='') as f:
+            w=csv.DictWriter(f,fieldnames=perf[0].keys());w.writeheader();w.writerows(perf)
+        write_json(dest/'performance.json',{'same_device_description':comparable,'devices':[r['devices'] for r in records],
+            'method':'One warmup and one synchronized session.run per image (batch=1); file IO excluded. Training times are epoch wall-clock including data loading; not pure GPU time. FPS total images divided by summed timed seconds.','rows':perf})
+        print(json.dumps(perf,indent=2),flush=True)
     write_json(cache,{'source':source_id,'rows':rows})
     merged=[{'image':k,'metric':NAMES[m],**r} for k in keys for m,r in rows.get(k,{}).items()]
     summary=[]
@@ -254,7 +283,7 @@ def main():
     p.add_argument('--dataset',type=Path,required=True);p.add_argument('--model-root',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--upstream-cache',type=Path,required=True)
     p.add_argument('--resume',action='store_true');p.add_argument('--train',action='store_true');p.add_argument('--test',action='store_true');p.add_argument('--smoke',action='store_true');p.add_argument('--compare',action='store_true');p.add_argument('--channels',type=int,choices=[1,3],nargs='+',default=[1,3])
     p.add_argument('--epochs-decom',type=int,default=120);p.add_argument('--epochs-relight',type=int,default=120);p.add_argument('--batch',type=int,default=16);p.add_argument('--crop',type=int,default=48);p.add_argument('--lr',type=float,default=.001);p.add_argument('--seed',type=int,default=42);p.add_argument('--save-every',type=int,default=20)
-    p.add_argument('--metrics',nargs='+',choices=list(NAMES)+['visual'],default=list(NAMES)+['visual'])
+    p.add_argument('--metrics',nargs='+',choices=list(NAMES)+['visual','performance'],default=list(NAMES)+['visual','performance'])
     a=p.parse_args()
     if not(a.train or a.test or a.smoke or a.compare) or min(a.epochs_decom,a.epochs_relight,a.batch,a.crop,a.save_every)<1 or not a.lr>0:raise ValueError('Invalid settings')
     if a.compare and not(a.train or a.test or a.smoke):compare(a);return
