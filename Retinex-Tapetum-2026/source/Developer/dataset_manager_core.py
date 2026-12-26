@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 WORK_ROOT = Path(os.environ["HCC_DEVELOPER_MANAGER_WORK_ROOT"])
 DATASETS_ROOT = Path(os.environ["HCC_DEVELOPER_MANAGER_DATASETS_ROOT"])
-SOURCE_DIR = Path(__file__).resolve().parents[2]
+SOURCE_DIR = Path(__file__).resolve().parents[1]
 import csv, os, re, sys, json, shutil, zipfile, tarfile, subprocess
 from datetime import datetime
 from pathlib import Path

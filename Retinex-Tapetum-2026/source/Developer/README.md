@@ -24,7 +24,7 @@ A fixed DecomNet/Signals run can serve many Tapetum and reconstruction candidate
 
 ## Local and Colab
 Use the 7. Developer section of the existing Retinex-Tapetum Colab notebook (dynamic form parameters).
-Root must be a complete checkout/copy of this source tree, not only Developer. Colab section 1 acquires GitHub source; Developer (section 7) reads the existing Colab source tree directly. No ZIP dependency or duplicate source download. Public catalog excludes unverified share links and archive passwords; use an authorized dataset source or the already prepared original dataset.
+Root must be a complete checkout/copy of this source tree, not only Developer. Colab section 1 acquires GitHub source; Developer (section 7) reads the existing Colab source/Developer tree directly. No ZIP dependency or duplicate source download. Public catalog excludes unverified share links and archive passwords; use an authorized dataset source or the already prepared original dataset.
 Python environment: PyTorch and NumPy versions with matching ABI, Pillow; TensorFlow
 for native TF checkpoint reading; optional pyiqa for separately requested LPIPS,
 DISTS, NIQE, BRISQUE, PIQE (availability depends on installed provider/weights).

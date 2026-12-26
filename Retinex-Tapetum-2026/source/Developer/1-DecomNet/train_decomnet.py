@@ -5,7 +5,7 @@ from dataclasses import replace
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from developer import safe_name
-sys.path.insert(0,str(ROOT.parent/'1-DecomNet'))
+sys.path.insert(0,str(ROOT.parent/'Search'/'1-DecomNet'))
 import search_decomnet as research
 from search_decomnet import DecomSearchConfig,fit,profile_config
 from dataset_arrays import read as read_dataset_image,record as dataset_record

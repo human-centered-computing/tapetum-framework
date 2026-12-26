@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 import torch
 from tensor_io import read_image, write_stage, digest, code_identity
-SOURCE=Path(__file__).resolve().parents[3]
+SOURCE=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(SOURCE))
 
 def load_torch_checkpoint(path,device='cpu'):
