@@ -134,14 +134,11 @@ class LambdaMap(nn.Module):
     """
     Predict the spatial amplification strength.
 
-    The lambda map controls how much the illumination is amplified. It is bounded
-    by lambda_max and gated by dark_prior so bright regions are not boosted
-    unnecessarily.
+    The spatial sigmoid is gated by the per-channel illumination headroom (1-L).
     """
 
-    def __init__(self, in_ch=4, base=16, lambda_max=1.65):
+    def __init__(self, in_ch=4, base=16):
         super().__init__()
-        self.lambda_max = lambda_max
         self.net = nn.Sequential(
             DepthwiseSeparableConv(in_ch, base),
             ResidualBlock(base),
@@ -149,9 +146,12 @@ class LambdaMap(nn.Module):
             nn.Sigmoid(),
         )
 
-    def forward(self, L, dark_prior):
+    def forward(self, L, dark_prior, return_maps=False):
         x = torch.cat([L, dark_prior], dim=1)
-        return self.lambda_max * self.net(x) * dark_prior
+        H = self.net(x)
+        D = (1.0 - L).clamp(0.0, 1.0)
+        spatial = H * D
+        return (spatial, H, D) if return_maps else spatial
 
 
 class ColorRefinement(nn.Module):
@@ -206,22 +206,20 @@ class RetinexTapetum(nn.Module):
         1. Decompose low-light input into reflectance R_low and illumination L_low.
         2. Estimate detail and darkness cues from the input/illumination.
         3. Predict tapetum attention T and spatial amplification lambda_map.
-        4. Build enhanced illumination L_t = L_low * (1 + lambda_map * T).
+        4. Build enhanced illumination tapetum = lambda_map * T
+        L_t = L_low + tapetum.
         5. Reconstruct base image R_low * L_t and refine it with a small residual.
     """
 
-    ARCHITECTURE = "joint-3c-rgb-wiener-positive-v1"
+    ARCHITECTURE = "joint-3c-rgb-wiener-additive-v2"
 
-    def __init__(self, base=64, lambda_init=0.0, lambda_max=1.65):
+    def __init__(self, base=64):
         super().__init__()
-        del lambda_init
-        self.lambda_max = float(lambda_max)
         self.decom_net = DecomNet(in_ch=3, base=64)
         self.tapetum_net = TapetumAttention(in_ch=7, base=base)
         self.lambda_map_net = LambdaMap(
             in_ch=4,
             base=max(base // 2, 12),
-            lambda_max=lambda_max,
         )
         self.refine_net = ColorRefinement(
             in_ch=13,
@@ -242,10 +240,11 @@ class RetinexTapetum(nn.Module):
         # Attention says where to amplify; lambda_map says how strongly.
         attention_input = torch.cat([low, L_low, dark_prior], dim=1)
         T = self.tapetum_net(attention_input)
-        lambda_map = self.lambda_map_net(L_low, dark_prior)
+        lambda_map, H, D = self.lambda_map_net(L_low, dark_prior, return_maps=True)
 
         # Tapetum illumination update: active, spatially adaptive light reuse.
-        L_t = L_low * (1.0 + lambda_map * T)
+        tapetum = lambda_map * T
+        L_t = L_low + tapetum
         base_enh = R_low * L_t
 
         # Final residual correction restores small color/detail errors.
@@ -268,6 +267,9 @@ class RetinexTapetum(nn.Module):
             "dark_prior": dark_prior,
             "illumination_t": L_t,
             "lambda_map": lambda_map,
+            "spatial_strength": H,
+            "headroom": D,
+            "tapetum_increment": tapetum,
             "lambda": lambda_map.mean(),
         }
 

@@ -9,12 +9,14 @@ from model import RetinexTapetum
 class Joint(unittest.TestCase):
     def setUp(self):torch.set_num_threads(1)
     def test_model(self):
-        m=RetinexTapetum(base=8,lambda_max=1.35)
+        m=RetinexTapetum(base=8)
         self.assertEqual(tuple(m.decom_net.head.weight.shape),(64,3,9,9))
         self.assertEqual(len(m.decom_net.body),5)
         self.assertEqual(m.decom_net.out.out_channels,6)
         x=torch.rand(2,3,17,19);y=torch.rand_like(x);o=m(x,y)
         self.assertTrue(torch.all(o['illumination_t']>=o['illumination_low']))
+        self.assertTrue(torch.all(o['illumination_t']<=1.0+1e-7))
+        torch.testing.assert_close(o['illumination_t'],o['illumination_low']+(1-o['illumination_low'])*o['spatial_strength']*o['tapetum_attention'])
         self.assertTrue(torch.all((o['tapetum_attention']>=0)&(o['tapetum_attention']<=1)))
         self.assertEqual(o['enhanced'].shape,x.shape)
         loss,terms=w.joint_objective(o,x,y);loss.backward()

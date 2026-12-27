@@ -3,12 +3,12 @@
 import sys,subprocess,importlib.util
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
-sys.path.insert(0,str(HERE.parent))
+sys.path.insert(0,str(HERE))
 import project_standards as standards
 from output_paths import Routing
 ROOT=Path('/content/Retinex-Tapetum-2026')
 DRIVE=Path('/content/drive/MyDrive/Retinex-Tapetum-2026')
-MODEL='RetinexTapetum'
+MODEL='RetinexTapetum-Additive-v2'
 FULL=('psnr','ssim','lpips')
 METRICS=FULL+('niqe','brisque','pi','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','performance','visual')
 def catalog_modes(catalog):
@@ -30,7 +30,7 @@ def show(catalog=None):
     train=W.Dropdown(description='Eğitim verisi',options=[k for k,v in modes.items() if v],value='RetinexNet-Dataset',layout=W.Layout(width='95%'))
     test=W.Dropdown(description='Test verisi',options=list(modes),value='RetinexNet-Dataset',layout=W.Layout(width='95%'))
     nums={k:(W.IntText if type(v)==int else W.FloatText)(description=k,value=v) for k,v in
-          dict(epochs=100,batch_size=16,crop=96,seed=42,base=64,lr=.0001,lambda_max=1.35).items()}
+          dict(epochs=100,batch_size=16,crop=96,seed=42,base=64,lr=.0001).items()}
     save=W.Checkbox(description='Drive’a kaydet',value=True);test_save=W.Checkbox(description='Testi Drive’a kaydet',value=True)
     resume=W.Checkbox(description='Eğitime devam et',value=False);overwrite=W.Checkbox(description='Üzerine yaz',value=False)
     backup=W.Checkbox(description='Eskisini yedekle',value=True);test_over=W.Checkbox(description='Test üzerine yaz',value=False);test_backup=W.Checkbox(description='Eski testi yedekle',value=True)
@@ -55,7 +55,8 @@ def show(catalog=None):
                 if k in FULL:remember[k]=k in d['metrics']
                 w.value=k in d['metrics'] and not w.disabled
             refresh()
-    standards.register(MODEL,apply)
+    route.mode.value = "Result"
+    # Do not inherit an older experiment configuration implicitly.
     def folder(k):return Path(catalog.get(k,{}).get('local_folder') or ROOT.joinpath('datasets',*k.split(' / ')))
     def drive_mount(needed):
         if needed and not Path('/content/drive/MyDrive').exists():
@@ -101,7 +102,7 @@ def show(catalog=None):
             except (Exception,KeyboardInterrupt) as e:print('Eğitim durdu:',e,flush=True)
             finally:trb.disabled=teb.disabled=False
     trb.on_click(on_train);teb.on_click(on_test)
-    display(W.VBox([W.HTML('<h3>RetinexTapetum — Ortak Eğitim ve Test</h3>'),route.panel,
+    display(W.VBox([W.HTML('<h3>RetinexTapetum v2 — Toplamsal Ortak Eğitim ve Test</h3>'),route.panel,
       W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
       train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,W.VBox(list(m.values())),test_png,W.HBox([test_over,test_backup,test_save]),teb,el]))
 # END — Changed by Murat Delen

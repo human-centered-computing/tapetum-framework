@@ -17,7 +17,7 @@ class StagedProtocolTest(unittest.TestCase):
         proto=dict(width=8,selected_inputs=list(w.INPUT_OPTIONS),pool=15,window=3,strength=1.)
         x=torch.rand(1,3,16,16)*.2;r=torch.rand_like(x)*.5;l=torch.rand_like(x)*.4
         for mode in current.MODES:
-            m=fixed.make_positive(s,w,proto,mode,"cpu",42,8,1.35)
+            m=fixed.make_positive(s,w,proto,mode,"cpu",42,8,1.,headroom=True)
             def state(name):return {k:v.detach().clone() for k,v in getattr(m,name).state_dict().items()}
             def unchanged(name,old):
                 for k,v in getattr(m,name).state_dict().items():torch.testing.assert_close(v,old[k],rtol=0,atol=0)
@@ -27,6 +27,10 @@ class StagedProtocolTest(unittest.TestCase):
                 out=current.predict(m,s,mode,"tapetum",x,r,l)
             self.assertTrue(torch.all((out["T"]>=0)&(out["T"]<=1)))
             self.assertTrue(torch.all(out["L_t"]>=l))
+            self.assertTrue(torch.all(out["L_t"]<=1.+1e-7))
+            torch.testing.assert_close(out["L_t"],l+(1-l)*out["T"]*out["strength"])
+            if mode=="rgb": torch.testing.assert_close(out["strength"],torch.ones_like(l))
+            if mode=="spatial": torch.testing.assert_close(out["T"],torch.ones_like(l))
             opt=torch.optim.Adam(params,lr=.0001)
             opt.zero_grad();(out["raw"]-.8).square().mean().backward();opt.step()
             unchanged("refine",initial_ref)

@@ -178,7 +178,7 @@ def tapetum(spec,device):
             and digest(weights/'best.pt')==done['best_sha'],'Integrated Tapetum source/checkpoint differs')
     state=torch.load(weights/'best.pt',map_location=device,weights_only=True)
     require(state['protocol']==proto,'Tapetum stored protocol differs')
-    model=w.RetinexTapetum(base=proto['base'],lambda_max=proto['lambda_max']).to(device)
+    model=w.RetinexTapetum(base=proto['base']).to(device)
     model.load_state_dict(state['model'],strict=True);model.eval()
     d=verify_device(device,torch=torch)
     def run(x):
@@ -222,7 +222,7 @@ def staged(name,spec,device):
         options=ref['refiner']
         require(options['selected_inputs']==list(w.INPUT_OPTIONS) and options['input_channels']==22,
                 'Expected current full Wiener inputs')
-    model=cur.fixed.make_positive(s,w,options,mode,device,tap['seed'],tap['width'],tap['lambda_max'])
+    model=cur.fixed.make_positive(s,w,options,mode,device,tap['seed'],tap['width'],1.,headroom=True)
     tap_sha=cur.load_best(model,'tapetum',tap,tap_folder)
     hashes={'tapetum/best.pt':tap_sha,
             **{p+'/'+f:h for p,o in identity['files'].items() for f,h in o['hashes'].items()}}

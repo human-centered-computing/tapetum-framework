@@ -10,7 +10,7 @@ from joint_losses import joint_objective,WEIGHTS
 import evaluate_metrics as ev
 
 HERE=Path(__file__).resolve().parent
-MODEL='RetinexTapetum'
+MODEL='RetinexTapetum-Additive-v2'
 FULL=('psnr','ssim','lpips')
 BLIND=('niqe','brisque','pi','loe')
 NOISE=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise')
@@ -72,25 +72,26 @@ def center(p,q,crop,device):
     x,y=pair_read(p,q);h,w=x.shape[:2];n=min(crop,h,w);i=(h-n)//2;j=(w-n)//2
     return tensor(x[i:i+n,j:j+n][None],device),tensor(y[i:i+n,j:j+n][None],device)
 
-def export_pngs(folder,out,x,y,intermediate,lambda_max):
+def export_pngs(folder,out,x,y,intermediate):
     folder.mkdir(parents=True,exist_ok=True)
     values={'Input':array(x)[0],'Enhanced':array(out['enhanced'])[0]}
     if y is not None:values['Normal']=array(y)[0]
     if intermediate:
         mapping={'Reflectance':'reflectance_low','Illumination':'illumination_low','RelitIllumination':'illumination_t',
           'Base':'base_enhanced','RGBAttentionMap':'tapetum_attention','DarknessGatedSpatialAmplificationMap':'lambda_map',
-          'DarknessPrior':'dark_prior','CleanReflectance':'clean_reflectance','CleanIllumination':'clean_illumination',
+          'DarknessPrior':'dark_prior','SpatialStrength':'spatial_strength','IlluminationHeadroom':'headroom','TapetumIncrement':'tapetum_increment','CleanReflectance':'clean_reflectance','CleanIllumination':'clean_illumination',
           'WienerHighFrequency':'frequency_high','Residual':'residual'}
         for name,key in mapping.items():
             v=array(out[key])[0]
-            if name=='DarknessGatedSpatialAmplificationMap':v=v/lambda_max
-            elif name=='WienerHighFrequency':v=.5+v/2
+            if name=='WienerHighFrequency':v=.5+v/2
             elif name=='Residual':v=.5+v/(2*.08)
             values[name]=v
     for name,v in values.items():
         if not np.isfinite(v).all():raise ValueError('Nonfinite image '+name)
         z=(np.clip(v,0,1)*255).astype(np.uint8)
         Image.fromarray(z[...,0] if z.shape[-1]==1 else z).save(folder/(name+'.png'))
+        if intermediate and name in ('RGBAttentionMap','SpatialStrength','IlluminationHeadroom','TapetumIncrement','DarknessGatedSpatialAmplificationMap','Illumination','RelitIllumination'):
+            np.save(folder/(name+'.npy'),v.astype(np.float32))
     return list(values)
 
 def stamp():return time.strftime('%Y%m%d-%H%M%S')+f'-{time.time_ns()%1000000000:09d}'
@@ -107,15 +108,15 @@ def promote(stage,dest,backup):
     if old.exists() and not backup:shutil.rmtree(old)
 
 def sources():return {n:sha(HERE/n) for n in SOURCE_FILES}
-def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,lambda_max=1.35,
+def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
           resume=True,overwrite=False,backup=True,png=False,device='cuda'):
-    if min(epochs,batch_size,base)<1 or crop<16 or not 0<lr or not 0<lambda_max:raise ValueError('Invalid settings')
+    if min(epochs,batch_size,base)<1 or crop<16 or not 0<lr:raise ValueError('Invalid settings')
     if device=='cuda' and not torch.cuda.is_available():raise RuntimeError('GPU required')
     items=pairs(dataset,'Train');ids=list(items);random.Random(seed).shuffle(ids)
     n=max(1,round(len(ids)*.1));tr,va=ids[n:],ids[:n]
     if not tr:raise ValueError('Need at least two Train pairs')
     protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
-          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,lambda_max=lambda_max,weights=WEIGHTS,sources=sources(),
+          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+(1-L)*H*T",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset.name)
     if out.exists() and not overwrite:
         if (out/'complete.json').is_file():raise FileExistsError('Completed checkpoint preserved; choose overwrite')
@@ -130,7 +131,7 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
             shutil.copytree(out,stage)
     stage.mkdir(exist_ok=True);atomic_json(stage/'protocol.json',protocol)
     torch.manual_seed(seed)
-    model=RetinexTapetum(base=base,lambda_max=lambda_max).to(device);opt=torch.optim.Adam(model.parameters(),lr=lr)
+    model=RetinexTapetum(base=base).to(device);opt=torch.optim.Adam(model.parameters(),lr=lr)
     first=0;best=float('inf');history=[]
     if (stage/'last.pt').is_file():
         state=torch.load(stage/'last.pt',map_location=device,weights_only=True)
@@ -150,7 +151,7 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
             if png:
                 k,p,q=va[0];x,y=center(p,q,crop,device);v=model(x,y)
                 target=stage/'TrainingVisuals'/f'epoch-{epoch+1:04d}'/k
-                names=export_pngs(target,v,x,y,True,lambda_max)
+                names=export_pngs(target,v,x,y,True)
                 ev.montage(target/'Preview.png',[(n,target/(n+'.png')) for n in names])
                 print('PNG_PREVIEW:'+str(target/'Preview.png'),flush=True)
         val=statistics.mean(vals);history.append(dict(epoch=epoch+1,train=statistics.mean(scores),validation=val,
@@ -186,7 +187,7 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
     if proto['architecture']!=RetinexTapetum.ARCHITECTURE or proto['sources']!=sources() or sha(weights/'best.pt')!=done['best_sha']:raise ValueError('Checkpoint or source differs')
     state=torch.load(weights/'best.pt',map_location=device,weights_only=True)
     if state['protocol']!=proto:raise ValueError('Checkpoint protocol differs')
-    m=RetinexTapetum(base=proto['base'],lambda_max=proto['lambda_max']).to(device)
+    m=RetinexTapetum(base=proto['base']).to(device)
     m.load_state_dict(state['model'],strict=True);m.eval()
     items=pairs(dataset,'Test') if paired else [(k,p,None) for k,p in index(dataset/'Test'/'Low' if (dataset/'Test'/'Low').is_dir() else dataset/'Low' if (dataset/'Low').is_dir() else dataset).items()]
     evm=ev.MetricEngine([k for k in metrics if k in FULL+BLIND],device)
@@ -200,7 +201,7 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
             if y is not None and x.shape!=y.shape:raise ValueError('Pair shape differs')
             xx=tensor(x[None],device);yy=tensor(y[None],device) if q else None
             m(xx);sync();t=time.perf_counter();v=m(xx);sync();ms=1000*(time.perf_counter()-t);timing.append(ms)
-            dest=stage/'Images'/k;names=export_pngs(dest,v,xx,yy,png,proto['lambda_max'])
+            dest=stage/'Images'/k;names=export_pngs(dest,v,xx,yy,png)
             row={'image':k,**evm.score(ev.rgb(dest/'Enhanced.png'),ev.rgb(dest/'Input.png'),ev.rgb(dest/'Normal.png') if q else None)}
             mask=flat_mask(x) if set(metrics)&set(NOISE) else None
             for key,src in zip(NOISE,('reflectance_low','illumination_low','illumination_t','enhanced')):
@@ -211,7 +212,8 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
                 (stage/'Visuals').mkdir(exist_ok=True);ev.montage(stage/'Visuals'/(k+'.png'),[(n,dest/(n+'.png')) for n in names])
             print(f'Test {i}/{len(items)}: {k}',flush=True)
     summary={'images':len(rows),**{k:statistics.mean(r[k] for r in rows) for k in rows[0] if k!='image'}}
-    if 'performance' in metrics:summary.update(parameters=sum(p.numel() for p in m.parameters()),FPS=1000*len(timing)/sum(timing))
+    summary['parameters']=sum(p.numel() for p in m.parameters())
+    if 'performance' in metrics:summary['FPS']=1000*len(timing)/sum(timing)
     for name,data in [('per_image.csv',rows),('summary.csv',[summary])]:
         with (stage/name).open('w',newline='') as f:w=csv.DictWriter(f,fieldnames=list(data[0]));w.writeheader();w.writerows(data)
     atomic_json(stage/'protocol.json',dict(source=proto['sources'],metric_source=EVAL_PIN,paired=paired,metrics=metrics,
@@ -225,7 +227,7 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='action',required=True)
     t=sub.add_parser('train'); t.add_argument('--dataset',type=Path,required=True);t.add_argument('--output',type=Path,required=True)
-    for name,default in [('epochs',100),('batch_size',16),('crop',96),('seed',42),('base',64),('lr',.0001),('lambda_max',1.35)]:
+    for name,default in [('epochs',100),('batch_size',16),('crop',96),('seed',42),('base',64),('lr',.0001)]:
         t.add_argument('--'+name.replace('_','-'),type=type(default),default=default,dest=name)
     t.add_argument('--resume',action='store_true');t.add_argument('--overwrite',action='store_true');t.add_argument('--backup',action='store_true')
     t.add_argument('--png',action='store_true');t.add_argument('--device',default='cuda')

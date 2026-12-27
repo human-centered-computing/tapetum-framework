@@ -27,7 +27,6 @@ class TrainConfig:
     base: int = 64
     learning_rate: float = 0.00046948014087030786
     min_lr: float = 2.12826357198832e-05
-    lambda_max: float = 1.35
     grad_clip: float = 3.0
     val_ratio: float = 0.10
     seed: int = 42
@@ -45,7 +44,7 @@ class TrainConfig:
             raise ValueError("Unknown model variant.")
         if min(self.epochs,self.batch_size,self.crop_size,self.base,self.patience) < 1 or self.crop_size < 2:
             raise ValueError("Invalid training dimensions.")
-        if not 0 < self.val_ratio < 1 or not 0 < self.min_lr <= self.learning_rate or self.lambda_max < 0 or self.lpips_weight < 0:
+        if not 0 < self.val_ratio < 1 or not 0 < self.min_lr <= self.learning_rate or self.lpips_weight < 0:
             raise ValueError("Invalid optimization settings.")
         return self
 

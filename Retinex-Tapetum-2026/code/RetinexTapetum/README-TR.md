@@ -94,3 +94,8 @@ protokolü gerektirir. Colab proje arayüzü isteğe bağlıdır ve bu komutla
   ağırlıkların kökeni sessizce değiştirilmez.
 
 Bağımsız klasörde, depo kökündeki özgün AGPL-3.0 lisansı [LICENSE](LICENSE) dosyasında korunur. Paketleme farklı lisans getirmez.
+
+### Toplamsal Tapetum (v2)
+Önceki committeki çarpımsal güncelleme korunabilen tarihsel deneydir. Güncel `model.py`: H=σ(F_Λ([L,Y-karanlık])), D_c=1−L_c, Λ=H⊙D_c, Tapetum=T⊙Λ, L_t=L+Tapetum. T ve H [0,1] aralığındadır; λ_max kaldırılmıştır. Ağ genişliği, eğitim ve kayıp katsayıları aynıdır. Tek kanallı karanlık öncülü ağlara girdi olarak korunur; gerçek aydınlanma bütçesi RGB kanal bazlıdır. `workflow.py` ham haritaları NPY ve PNG kaydeder; yeni Colab koşusu ayrı RetinexTapetum-Additive-v2 kayıt yolunu kullanır. Önceki ağırlıklar yeni mimari için geçerli değildir.
+
+**Aralık kanıtı:** 0≤L,H,T≤1 olduğundan 0≤H·T≤1 ve 0≤(1−L)·H·T≤1−L. L eklenirse 0≤L≤L_t≤1 elde edilir. Bu aydınlatma aralığını garanti eder; kalite kazanımı deneyle ölçülür.

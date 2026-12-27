@@ -169,3 +169,6 @@ PyTorch 2.2.2 ile başarılıdır; pozitif aralık, bastırmama ve ortak karşı
 doğrulanmıştır. Baseline PNG'leri ve PSNR, SSIM, LOE, nihai gürültü ve parametre
 sayıları bağımsız güncel 5.2 değerlendiricisiyle birebir eşleşmiştir.
 LPIPS/NIQE/BRISQUE/PI, tam veri seti ve GPU bu testte denenmemiştir.
+
+### 5.3 v2: Toplamsal aydınlatma
+Sabit DecomNet, aynı 64 kanal ve kayıp ağırlıkları. RGB ve uzamsal sigmoid çıktıları [0,1], kanal başına D=1−L; Λ=H⊙D ve L_t=L+Λ⊙T. λ_max yok. RGB-only H=1; Spatial-only T=1. Yeni kayıt yolu Staged-Additive-Headroom-Fresh-Refinement-v2. Eski v1 ağırlıkları ve sonuçlarıyla karıştırılmaz. Visuals ve NPY ara haritaları T, H, D, Λ ve Tapetum artışını gösterir.

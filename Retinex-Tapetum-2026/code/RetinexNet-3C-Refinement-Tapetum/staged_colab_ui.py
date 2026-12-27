@@ -9,7 +9,7 @@ ROOT = Path('/content/Retinex-Tapetum-2026')
 DRIVE = Path('/content/drive/MyDrive/Retinex-Tapetum-2026')
 DATASET = 'RetinexNet-Dataset'
 FAMILY = 'RetinexNet-3C-Refinement-Tapetum'
-PROTOCOL = 'Staged-Positive-Fresh-Refinement-v1'
+PROTOCOL = 'Staged-Additive-Headroom-Fresh-Refinement-v2'
 METRICS = ['psnr','ssim','lpips','niqe','brisque','pi','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','visual']
 LABELS = {'rgb':'RGB dikkat','spatial':'Karanlığa duyarlı uzamsal güçlendirme','both':'RGB dikkat + uzamsal güçlendirme','refinement':'Birleşik Tapetum + yeni Refinement','compare':'Dört deneyin sonuç karşılaştırması'}
 
@@ -97,4 +97,4 @@ def show(mode, catalog=None):
     run.on_click(start)
     description = 'DecomNet ve 5.3.3 birleşik Tapetum sabit. Yeni Wiener Refinement sıfırdan eğitilir; yalnızca bu aşama çalışır.' if mode=='refinement' else 'DecomNet sabit; yalnız seçili Tapetum mekanizması sıfırdan eğitilir ve test edilir. Refinement kullanılmaz.'
     controls = [] if mode=='compare' else [W.HTML(description),operation]
-    display(W.VBox([W.HTML(f'<h3>5.3 — {LABELS[mode]}</h3>'),*controls,W.HTML(f'Veri: {DATASET}<br>Sonuç: {r}'),run,status,log]))
+    display(W.VBox([W.HTML(f'<h3>5.3 v2 — {LABELS[mode]} (Toplamsal)</h3>'),*controls,W.HTML(f'Veri: {DATASET}<br>Sonuç: {r}'),run,status,log]))

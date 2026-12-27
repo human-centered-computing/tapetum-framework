@@ -20,10 +20,10 @@ def discover(models):
     native=models/'RetinexNet'/DATASET/'checkpoints'
     native3=models/'RetinexNet-3C'/DATASET/'checkpoints'
     for name in BASE:
-        paths={'weights':models/name/DATASET/'checkpoints'}
+        paths={'weights':models/('RetinexTapetum-Additive-v2' if name=='RetinexTapetum' else name)/DATASET/'checkpoints'}
         if name.endswith('-Refinement'):paths['frozen']=native3 if '-3C-' in name else native
         add(name,**paths)
-    stage=models/'RetinexNet-3C-Refinement-Tapetum'/DATASET/'Staged-Positive-Fresh-Refinement-v1'
+    stage=models/'RetinexNet-3C-Refinement-Tapetum'/DATASET/'Staged-Additive-Headroom-Fresh-Refinement-v2'
     for mode in ('rgb','spatial','both'):
         prefix='RetinexNet-3C-Tapetum-'+(mode.upper() if mode=='rgb' else mode.title())
         candidates=[p for p in stage.glob(mode+'-tapetum__*') if completed(p)]

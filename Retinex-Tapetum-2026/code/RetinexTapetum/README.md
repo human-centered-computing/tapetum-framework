@@ -73,3 +73,6 @@ project panel remains optional and is not invoked by this entry point.
   is rejected instead of silently modifying its recorded provenance.
 
 This standalone folder includes the repository’s original AGPL-3.0 license in [LICENSE](LICENSE). No new license is imposed by the packaging.
+
+### Additive Tapetum v2
+The current model replaces the multiplicative update with H=σ(F_Λ), D_c=1−L_c, Λ=H⊙D_c, Tapetum=T⊙Λ, L_t=L+Tapetum. The learned maps stay in [0,1]; no fixed λ_max. The original one-channel darkness cue remains an input; the update uses channel-wise headroom. Network width and losses are unchanged. Separate checkpoint/result paths preserve the historical experiment.

@@ -92,7 +92,7 @@ def validated_checkpoint(a, w):
     return identity, proto, state["model"], tr, va, test
 
 
-def make_positive(s, w, proto, mode, device, seed, width, lambda_max):
+def make_positive(s, w, proto, mode, device, seed, width, lambda_max, headroom=False):
     import torch
     from model import TapetumAttention, rgb_to_luminance
     from tapetum_pipeline import Pipeline
@@ -109,13 +109,23 @@ def make_positive(s, w, proto, mode, device, seed, width, lambda_max):
             rgb, spatial, _ = switches
             D = (1 - rgb_to_luminance(L)).clamp(0, 1)
             T = self.rgb(torch.cat([x, L, D], 1)) if rgb else torch.ones_like(L)
-            strength = (self.lambda_max * self.spatial.net(torch.cat([L, D], 1))
-                        if spatial else torch.full_like(L, self.fixed_gain))
-            Lt = L * (1 + D * strength * T)
+            if headroom:
+                # Each RGB channel has an independent remaining illumination budget.
+                # D remains the original one-channel network input; only the
+                # multiplicative gate is replaced, so the branch widths are unchanged.
+                budget = (1 - L).clamp(0, 1)
+                strength = self.spatial.net(torch.cat([L, D], 1)) if spatial else torch.ones_like(L)
+                gated = budget * strength
+                increment = gated * T if rgb or spatial else torch.zeros_like(L)
+                Lt = L + increment
+            else:
+                strength = (self.lambda_max * self.spatial.net(torch.cat([L, D], 1))
+                            if spatial else torch.full_like(L, self.fixed_gain))
+                Lt = L * (1 + D * strength * T)
             base = R * Lt
             return dict(raw=base, enhanced=base.clamp(0, 1), base=base, T=T, D=D,
                         strength=strength, L_t=Lt, R=R, L=L, residual=torch.zeros_like(base),
-                        hf=torch.zeros_like(D))
+                        hf=torch.zeros_like(D), **(dict(headroom=budget, gated=gated, increment=increment) if headroom else {}))
 
     torch.manual_seed(seed)
     model = PositivePipeline().to(device)

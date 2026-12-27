@@ -18,7 +18,7 @@ import current_fixed as fixed
 from standalone import digest, verify_sources
 
 HERE = Path(__file__).resolve().parent
-ARCH = "staged-positive-fresh-refinement-v1"
+ARCH = "staged-additive-headroom-fresh-refinement-v2"
 MODES = fixed.MODES
 STAGES = ("tapetum", "refinement")
 METRICS = tuple(m for m in fixed.METRICS if m != "performance")
@@ -221,7 +221,7 @@ def evaluate(a,s,w,ev,model,stage,protocol,checkpoint,identity,items):
                 xx,rr,ll=[w.as_tensor(z,a.device) for z in (x[None],r,l)]
                 out=predict(model,s,a.mode,stage,xx,rr,ll)
                 mapping={"Reflectance":"R","Illumination":"L","RelitIllumination":"L_t",
-                         "Base":"base","Enhanced":"enhanced","TapetumRGB":"T","Darkness":"D","SpatialStrength":"strength"}
+                         "Base":"base","Enhanced":"enhanced","TapetumRGB":"T","Darkness":"D","SpatialStrength":"strength","IlluminationHeadroom":"headroom","DarknessGatedSpatialAmplificationMap":"gated","TapetumIncrement":"increment"}
                 # Do not pretend an unused refiner exists in Tapetum-only output.
                 if stage=="refinement":mapping.update(Residual="residual",WienerHF="hf")
                 values={"Input":x,**{name:w.as_array(out[k])[0] for name,k in mapping.items()},"Normal":y}
@@ -239,7 +239,7 @@ def evaluate(a,s,w,ev,model,stage,protocol,checkpoint,identity,items):
                 if "visual" in a.metrics:
                     (tmp/"Visuals").mkdir(exist_ok=True)
                     ev.montage(tmp/"Visuals"/(key+".png"),[(k,target/(k+".png")) for k in
-                               ("Input","Reflectance","Illumination","RelitIllumination","Base","Enhanced","Normal")])
+                               ("Input","Reflectance","Illumination","Darkness","IlluminationHeadroom","TapetumRGB","SpatialStrength","DarknessGatedSpatialAmplificationMap","TapetumIncrement","RelitIllumination","Base","Enhanced","Normal")])
                 s.progress("Test",f"{a.mode} {stage}: {i}/{len(items)} – {key}")
     finally:native.close()
     summary={"images":len(rows),**{k:statistics.mean(r[k] for r in rows) for k in rows[0] if k!="image"}}
@@ -320,7 +320,7 @@ def main(argv=None):
     p.add_argument("--tapetum-epochs",type=int,default=100);p.add_argument("--refinement-epochs",type=int,default=100)
     p.add_argument("--batch",type=int,default=16);p.add_argument("--crop",type=int,default=96);p.add_argument("--seed",type=int,default=42)
     p.add_argument("--width",type=int,default=64);p.add_argument("--residual-width",type=int,default=32)
-    p.add_argument("--lambda-max",type=float,default=1.35);p.add_argument("--lr",type=float,default=.0001)
+    p.add_argument("--lr",type=float,default=.0001)
     p.add_argument("--refinement-lr",type=float,default=.001)
     p.add_argument("--pool",type=int,default=15);p.add_argument("--window",type=int,default=3);p.add_argument("--wiener-strength",type=float,default=1.)
     p.add_argument("--losses",help="JSON branch loss weights")
@@ -335,7 +335,7 @@ def main(argv=None):
     if not (a.train or a.test) or any(getattr(a,k) is None for k in ("mode","dataset","frozen","cache","models","output")):
         p.error("Required: mode, dataset, frozen, cache, models, output and train/test")
     if a.epochs is not None:a.tapetum_epochs=a.refinement_epochs=a.epochs
-    if min(a.tapetum_epochs,a.refinement_epochs,a.batch,a.width,a.residual_width)<1 or a.crop<12 or min(a.pool,a.window)<3 or a.pool%2!=1 or a.window%2!=1 or not all(math.isfinite(v) and v>0 for v in (a.lr,a.refinement_lr,a.lambda_max)) or a.lambda_max<1 or not math.isfinite(a.wiener_strength) or a.wiener_strength<0:
+    if min(a.tapetum_epochs,a.refinement_epochs,a.batch,a.width,a.residual_width)<1 or a.crop<12 or min(a.pool,a.window)<3 or a.pool%2!=1 or a.window%2!=1 or not all(math.isfinite(v) and v>0 for v in (a.lr,a.refinement_lr)) or not math.isfinite(a.wiener_strength) or a.wiener_strength<0:
         p.error("Invalid training settings")
     if len(set(a.metrics))!=len(a.metrics):p.error("Duplicate metrics")
     sources=[a.dataset.resolve(),a.frozen.resolve(),fixed.CURRENT.resolve(),(HERE/"Standalone").resolve()]
@@ -347,11 +347,11 @@ def main(argv=None):
     a.device="cuda" if torch.cuda.is_available() else "cpu"
     identity,tr,va,items=native_identity(a,w)
     settings=model_settings(a,w)
-    model=fixed.make_positive(s,w,settings,a.mode,a.device,a.seed,a.width,a.lambda_max)
+    model=fixed.make_positive(s,w,settings,a.mode,a.device,a.seed,a.width,1.,headroom=True)
     weights=branch_weights(a,s)
     common=dict(architecture=ARCH,mode=a.mode,native=fixed.identity_bytes(identity),
          train=w.full.fingerprint(tr),validation=w.full.fingerprint(va),crop=a.crop,batch=a.batch,
-         seed=a.seed,width=a.width,lambda_max=a.lambda_max,source=source_receipt(),training_cache="frozen full-image R/L; paired random crops")
+         seed=a.seed,width=a.width,lambda_max=None,illumination_update="L+(1-L)*T*H",source=source_receipt(),training_cache="frozen full-image R/L; paired random crops")
     tap=dict(**common,stage="tapetum",epochs=a.tapetum_epochs,lr=a.lr,losses=weights,gradient_clip=1.,
              objective="raw R*Lt; no refinement")
     tapfolder=a.models/(a.mode+"-tapetum__"+s.canonical_id(tap)[:16])

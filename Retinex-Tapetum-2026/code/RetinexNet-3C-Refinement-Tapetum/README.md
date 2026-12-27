@@ -174,3 +174,6 @@ with TF 2.16.2 / PyTorch 2.2.2, including positive range, no suppression and
 the common comparison. Baseline PNGs and PSNR, SSIM, LOE, enhanced-noise and
 parameter counts matched the independent current 5.2 evaluator exactly.
 LPIPS/NIQE/BRISQUE/PI, full-sized data and GPU are not covered by the smoke.
+
+### Staged additive v2
+Frozen DecomNet and unchanged widths/objectives. L_t=L+(1−L)⊙H⊙T; individual sigmoid outputs remain in [0,1], without λ_max. RGB-only uses H=1; spatial-only uses T=1. New isolated experiment path and intermediate visualization receipts. Historical v1 remains at its original pinned revision.
