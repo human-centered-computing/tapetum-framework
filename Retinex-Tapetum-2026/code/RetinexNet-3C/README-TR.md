@@ -20,3 +20,5 @@ Doğrulama: bu klasörde `RETINEX_UPSTREAM_SOURCE="$PWD/upstream_model.py" pytho
 
 ## Bağımsız Colab arayüzü (5.1.1)
 RetinexNet-3C özgün RetinexNet ile aynı 100+100 epoch, batch 16, crop 96 ve yazarın öğrenme hızı takvimini kullanır. `colab_train.py`, `colab_ui.py`, `colab_test.py` bağımsızdır; arayüz referansı 4a6c48def0338c1d297a3fb5038972682bb1cadb sürümündeki özgün RetinexNet panelidir. Kanal sayısı, model kimliği, kayıt yolu ve RGB aydınlatmanın korunması farklıdır. Checkpoint: `models/RetinexNet-3C/<dataset>/checkpoints/{Decom,Relight,Resume}`. Test: `Result/RetinexNet-3C/<dataset>/`. Çapraz veri seti testleri ayrı tutulur. Eğitime devam etme, üzerine yazma, yedekleme ve referanslı/referanssız metrik seçimi desteklenir. Özgün RetinexNet ağırlıkları ayrıdır.
+
+Eğitim ve bağımsız test artık güncel code/RetinexNet-3C/workflow.py ile code/RetinexNet/model.py dosyalarını doğrular; eski model kaynaklarını yeniden indirmez. Model grafı ve checkpoint protokolü değişmedi.

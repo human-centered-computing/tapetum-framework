@@ -179,23 +179,16 @@ if RUN_TRAIN or RUN_TEST:
     print('Hazır veri kümesi:',dataset,flush=True)
     if SAVE_TO_DRIVE and not drive_root.is_dir():
         drive.mount('/content/drive')
-    source=root/'code'/'_runtime'/'Tests'/'6-RetinexNet-Full'/'workflow.py'
-    source.parent.mkdir(parents=True,exist_ok=True)
-    url='https://raw.githubusercontent.com/human-centered-computing/tapetum-framework/45cf011c3b3f0542cee3b44e76e22eb3638c8e7a/Retinex-Tapetum-2026/source/Retinex-3C/workflow.py'
+    # START — Changed by Murat Delen: use the verified canonical code tree.
+    source=root/'code'/'RetinexNet-3C'/'workflow.py'
     expected='d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890'
-    if not source.exists() or hashlib.sha256(source.read_bytes()).hexdigest()!=expected:
-        with urllib.request.urlopen(url,timeout=60) as response: payload=response.read()
-        if hashlib.sha256(payload).hexdigest()!=expected: raise ValueError('Kod özeti eşleşmedi.')
-        source.write_bytes(payload)
-    # Pin the byte-identical original RetinexNet model in this same GitHub commit.
-    upstream_cache=source.parent/'upstream'/'model.py'
+    upstream_cache=root/'code'/'RetinexNet'/'model.py'
     upstream_expected='a53c8aea6e7129ff5ec076e7391fc33120c05554b826fad1881f844bfe4dac31'
-    if not upstream_cache.is_file():
-        with urllib.request.urlopen('https://raw.githubusercontent.com/human-centered-computing/tapetum-framework/45cf011c3b3f0542cee3b44e76e22eb3638c8e7a/Retinex-Tapetum-2026/source/Retinex-3C/upstream_model.py',timeout=60) as response: upstream_payload=response.read()
-        if hashlib.sha256(upstream_payload).hexdigest()!=upstream_expected: raise ValueError('Upstream SHA mismatch.')
-        upstream_cache.parent.mkdir(parents=True,exist_ok=True); upstream_cache.write_bytes(upstream_payload)
-    if hashlib.sha256(upstream_cache.read_bytes()).hexdigest()!=upstream_expected: raise ValueError('Existing upstream source differs; preserve it and select a clean runtime.')
-    print('Verified immutable GitHub source.', flush=True)
+    for file,digest in ((source,expected),(upstream_cache,upstream_expected)):
+        if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=digest:
+            raise ValueError('Standart kaynak eksik veya farklı; Başlangıç hücresini çalıştır: '+str(file))
+    print('Doğrulandı: güncel RetinexNet ve 3C kaynakları.',flush=True)
+    # END — Changed by Murat Delen
     base=drive_root/'Retinex-Tapetum-2026' if SAVE_TO_DRIVE else root
     # START — Changed by Murat Delen
     # Title: Canonical checkpoint directory without section or channel labels

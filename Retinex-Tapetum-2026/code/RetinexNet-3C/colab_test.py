@@ -46,8 +46,13 @@ def run(dataset,weight_dir,output,paired,selected,seed=42,device='cpu'):
     from PIL import Image,ImageDraw
     selected=active_metrics(selected,paired)
     if not selected:raise ValueError('Select at least one metric or output')
-    workflow_path=verified(ROOT/'code'/'_runtime'/'Tests'/'6-RetinexNet-Full'/'workflow.py',REPO+PIN+'/Retinex-Tapetum-2026/source/Retinex-3C/workflow.py','d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890')
-    upstream=verified(workflow_path.parent/'upstream'/'model.py',REPO+PIN+'/Retinex-Tapetum-2026/source/Retinex-3C/upstream_model.py','a53c8aea6e7129ff5ec076e7391fc33120c05554b826fad1881f844bfe4dac31')
+    # START — Changed by Murat Delen: same canonical sources as training.
+    workflow_path=ROOT/'code'/'RetinexNet-3C'/'workflow.py'
+    upstream=ROOT/'code'/'RetinexNet'/'model.py'
+    for file,digest in ((workflow_path,'d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890'),(upstream,'a53c8aea6e7129ff5ec076e7391fc33120c05554b826fad1881f844bfe4dac31')):
+        if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=digest:
+            raise ValueError('Standart kaynak eksik veya farklı; Başlangıç hücresini çalıştır: '+str(file))
+    # END — Changed by Murat Delen
     eval_path=verified(ROOT/'code'/'_runtime'/'Retinex-3C'/'evaluation'/'evaluate.py',REPO+EVAL_PIN+'/Retinex-Tapetum-2026/source/Model-Evaluation/evaluate.py','9b96a4c00db7519d968179529e7427c34b3f90a9d250e0ddd5920d54b628c023')
     wf=module('retinex_workflow',workflow_path); ev=module('retinex_metrics',eval_path)
     done=json.loads((weight_dir/'complete.json').read_text());prot=done['protocol']

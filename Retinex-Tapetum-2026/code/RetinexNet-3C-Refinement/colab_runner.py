@@ -20,13 +20,13 @@ FULL=('psnr','ssim','lpips')
 BLIND=('niqe','brisque','pi','loe')
 NOISE=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise')
 OPTIONS=FULL+BLIND+NOISE+('performance','visual')
+# Canonical code tree verified by bootstrap; preserve the exact baseline graph/loss identity.
 FILES={
- 'Retinex-3C/workflow.py':('Tests/6-RetinexNet-Full/workflow.py','d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890'),
- 'Retinex-3C/upstream_model.py':('Tests/6-RetinexNet-Full/upstream/model.py','a53c8aea6e7129ff5ec076e7391fc33120c05554b826fad1881f844bfe4dac31'),
- 'Retinex-3C-Refinement/wiener_workflow.py':('Tests/5-RetinexNet-3C-Detail/wiener_workflow.py','218cb52bc2105d1bd88059689414f2f34ae48207f2f2e01d7f657a72e66014a9'),
- 'Retinex-3C-Refinement/wiener_residual.py':('Tests/5-RetinexNet-3C-Detail/wiener_residual.py','9365cbd6fe72919b06a8a0b4b1922452742fc6257ee84dbd44423c8448d9090d'),
- 'losses.py':('losses.py','50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6'),
- 'config.py':('config.py','d9dfabf0be599ba647637e33d54672aeb0a128a7ceb6c09780121d43f4447fc2')}
+ 'RetinexNet-3C/workflow.py':'d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890',
+ 'RetinexNet/model.py':'a53c8aea6e7129ff5ec076e7391fc33120c05554b826fad1881f844bfe4dac31',
+ 'RetinexNet-3C-Refinement/wiener_residual.py':'9365cbd6fe72919b06a8a0b4b1922452742fc6257ee84dbd44423c8448d9090d',
+ 'RetinexNet-3C-Refinement-Tapetum/Common/Reference/losses.py':'50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6',
+ 'RetinexNet-3C-Refinement-Tapetum/Common/Reference/config.py':'d9dfabf0be599ba647637e33d54672aeb0a128a7ceb6c09780121d43f4447fc2'}
 def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def verified(path,rev,source,digest):
     if not path.exists():
@@ -52,19 +52,25 @@ def adapt_workflow_1c(source):
     return source
 
 def prepare(root=ROOT):
-    runtime=root/'pinned-refinement'/PIN[:12]/'source'
-    for remote,(rel,digest) in FILES.items():
-        verified(runtime/rel,PIN,remote,digest)
-        print('Verified:',remote,flush=True)
-    workflow=runtime/'Tests/5-RetinexNet-3C-Detail/wiener_workflow.py'
+    code=Path(root)/'code'
+    for rel,digest in FILES.items():
+        path=code/rel
+        if not path.is_file() or sha(path)!=digest:
+            raise ValueError('Standart kaynak eksik veya farklı; Başlangıç hücresini çalıştır: '+str(path))
+    workflow=code/'RetinexNet-3C-Refinement'/'wiener_workflow.py'
+    if not workflow.is_file():raise FileNotFoundError(workflow)
+    manifest=json.loads((code/'manifest.json').read_text())
+    if sha(workflow)!=manifest.get('RetinexNet-3C-Refinement/wiener_workflow.py'):
+        raise ValueError('Refinement workflow SHA mismatch')
     if FROZEN_CHANNELS==1:
-        derived=workflow.with_name('wiener_workflow_1c.py')
         payload=adapt_workflow_1c(workflow.read_text()).encode()
-        if derived.exists() and derived.read_bytes()!=payload:raise ValueError('Derived 1C workflow differs; preserve existing files')
-        if not derived.exists():derived.write_bytes(payload)
+        derived=workflow.with_name('wiener_workflow_1c_'+hashlib.sha256(payload).hexdigest()[:12]+'.py')
+        if derived.exists() and derived.read_bytes()!=payload:raise ValueError('Derived workflow differs')
+        if not derived.exists():
+            tmp=derived.with_suffix('.partial');tmp.write_bytes(payload);tmp.replace(derived)
         workflow=derived
     elif FROZEN_CHANNELS!=3:raise ValueError('Unsupported frozen channels')
-    return workflow,runtime/'Tests/6-RetinexNet-Full/upstream/model.py'
+    return workflow,code/'RetinexNet'/'model.py'
 def module(name,path):
     sys.path.insert(0,str(path.parent))
     spec=importlib.util.spec_from_file_location(name,path);obj=importlib.util.module_from_spec(spec);spec.loader.exec_module(obj);return obj
@@ -78,6 +84,16 @@ def result_path(base,test,train):
     if train==test:return root.joinpath(*parts(test))
     return root.joinpath('Cross-Dataset',*parts(test),'trained-on-'+ '-'.join(parts(train)))
 def frozen_path(base,dataset):return Path(base).joinpath('models',BASE_MODEL,*parts(dataset),'checkpoints')
+def frozen_source(base,dataset,mode,selected=None):
+    canonical=frozen_path(base,dataset).resolve()
+    if mode=='Result' or not selected:
+        return canonical
+    if mode!='Test':raise ValueError('Unknown mode')
+    path=Path(selected).expanduser().resolve()
+    test_root=(Path(base)/'tests'/BASE_MODEL).resolve()
+    if path!=canonical and test_root not in path.parents:
+        raise ValueError('Başlangıç ağırlıkları standart models veya ilgili modelin tests klasöründen seçilmeli.')
+    return path
 def stamp():return datetime.now().strftime('%Y%m%d-%H%M%S-%f')
 def promote(stage,dest,backup):
     if not (stage/'complete.json').is_file():raise ValueError('Incomplete stage; old record preserved')
@@ -123,7 +139,7 @@ def train(dataset,frozen,output,settings,resume=True,overwrite=False,backup=True
     run_live(args)
     done=json.loads((stage/'complete.json').read_text())
     if done['best_sha']!=sha(stage/'best.pt'):raise ValueError('Best checkpoint hash mismatch')
-    (stage/'Hyperparameters.json').write_text(json.dumps({'source_commit':PIN,'actual_protocol':done['protocol']},indent=2))
+    (stage/'Hyperparameters.json').write_text(json.dumps({'baseline_source_commit':PIN,'source_manifest_sha256':sha(ROOT/'code'/'manifest.json'),'actual_protocol':done['protocol']},indent=2))
     promote(stage,output,backup)
 def test_items(root,paired,wf):
     if paired:return wf.pairs(root,'Test')
@@ -198,8 +214,8 @@ def test(dataset,frozen,weights,dest,paired,metrics):
     if 'performance' in metrics:summary.update(parameters=sum(params.values()),FPS=1000*len(timing)/sum(timing))
     for fname,records in (('per_image.csv',rows),('summary.csv',[summary])):
         with (dest/fname).open('w',newline='') as f:writer=csv.DictWriter(f,fieldnames=list(records[0]));writer.writeheader();writer.writerows(records)
-    (dest/'Hyperparameters.json').write_text(json.dumps({'source_commit':PIN,'actual_protocol':proto,'metrics':metrics,'test':receipts},indent=2))
-    (dest/'protocol.json').write_text(json.dumps({'source':PIN,'metric_source':EVAL_PIN,'paired':paired,'metrics':metrics,'model_training':proto,'checkpoint_hashes':{'Refinement/best.pt':done['best_sha'],**{phase+'/'+name:digest for phase,obj in ident['files'].items() for name,digest in obj['hashes'].items()}},'test':receipts,'metric_convention':'RGB 8-bit exports; noise relative luminance RMS proxy on common input mask; no target in inference','device':devices,'packages':{k:ev.version(k) for k in ('tensorflow','torch','lpips','pyiqa','scikit-image','numpy')},'timing_protocol':'One warmup then full frozen decomposition and enhancement plus Wiener refinement, batch 1; CUDA synchronized; no IO','parameter_breakdown':params},indent=2))
+    (dest/'Hyperparameters.json').write_text(json.dumps({'baseline_source_commit':PIN,'source_manifest_sha256':sha(ROOT/'code'/'manifest.json'),'actual_protocol':proto,'metrics':metrics,'test':receipts},indent=2))
+    (dest/'protocol.json').write_text(json.dumps({'source':proto['source_sha'],'baseline_source_commit':PIN,'source_manifest_sha256':sha(ROOT/'code'/'manifest.json'),'metric_source':EVAL_PIN,'paired':paired,'metrics':metrics,'model_training':proto,'checkpoint_hashes':{'Refinement/best.pt':done['best_sha'],**{phase+'/'+name:digest for phase,obj in ident['files'].items() for name,digest in obj['hashes'].items()}},'test':receipts,'metric_convention':'RGB 8-bit exports; noise relative luminance RMS proxy on common input mask; no target in inference','device':devices,'packages':{k:ev.version(k) for k in ('tensorflow','torch','lpips','pyiqa','scikit-image','numpy')},'timing_protocol':'One warmup then full frozen decomposition and enhancement plus Wiener refinement, batch 1; CUDA synchronized; no IO','parameter_breakdown':params},indent=2))
     (dest/'complete.json').write_text(json.dumps(summary,indent=2))
     print(summary,flush=True)
 def main():
