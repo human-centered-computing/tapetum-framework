@@ -26,7 +26,7 @@ def checkpoint_default(model, mode, dataset, models_root, source, profile_name=N
     if mode==ORIGINAL and source:
         if model=="RetinexFormer" and (profile_name or dataset) in RETINEXFORMER_RELEASE:
             return str(Path("/content/model_weights/RetinexFormer")/RETINEXFORMER_RELEASE[profile_name or dataset][0])
-        if model=="KinD++": return str(Path(source)/"checkpoint")
+        if model=="KinD++": return "/content/model_weights/KinD_plus/checkpoint"
         profile=m.get("original_checkpoint",{})
         rel=profile.get("profiles",{}).get(profile_name or dataset) or profile.get("source_path")
         return str(Path(source)/rel) if rel else ""
@@ -181,6 +181,10 @@ def show(source_root=None):
                             prepare_checkout(name,f["source"].value,mode.value)
                     profile=f["profile"].value
                     ck=f["checkpoint"].value or checkpoint_default(name,mode.value,dataset_name(),models_root.value,f["source"].value,profile)
+                    if mode.value==ORIGINAL and name=="KinD++" and operation.value=="test":
+                        if not ck or ck==checkpoint_default(name,mode.value,dataset_name(),models_root.value,f["source"].value,profile):
+                            print("Checking 12 author checkpoint file SHA-256 digests",flush=True)
+                            ck=str(prepare_original_checkpoint(name,dataset_name(),"/content/model_weights/KinD_plus"))
                     if mode.value==ORIGINAL and name=="RetinexFormer" and operation.value=="test" and (profile or dataset_name()) in RETINEXFORMER_RELEASE:
                         if not ck or ck==checkpoint_default(name,mode.value,dataset_name(),models_root.value,f["source"].value,profile):
                             print("Checking released weight SHA-256",flush=True)

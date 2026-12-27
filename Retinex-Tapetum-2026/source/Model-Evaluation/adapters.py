@@ -45,7 +45,7 @@ MODEL_REGISTRY = {
         "source": "https://github.com/zhangyhuaee/KinD_plus",
         "original_settings": {"inference_profile": "author_evaluate_script"},
         "original_settings_note": "Author paired LOL script uses reference-derived ratios. General evaluate.py uses a user-defined ratio. Reference-assisted results must not be pooled with blind metrics.",
-        "original_checkpoint": {"type": "tensorflow", "required": ["decom", "adjust", "restore"], "url": "https://drive.google.com/file/d/1RuW6fgkDEQ6v9GMlcWgtWiGglew6jplO/view"},
+        "original_checkpoint": {"type": "tensorflow", "required": ["decom", "adjust", "restore"], "url": "https://drive.google.com/file/d/1RuW6fgkDEQ6v9GMlcWgtWiGglew6jplO/view", "archive_sha256":"d78047145772c8b45d014eb9618c6769da521ca5181a461b7af5ec4dbcebdd3b", "archive_size":30900141},
         "custom_settings": {"epochs": 120, "seed": 42, "illumination_ratio": 5., "max_full_frame_pixels": 1000000, "tile_size": 512, "tile_overlap": 64},
         "custom_settings_source": OLD_SOURCE + ":19744",
         "limitations": ["Custom evaluation must use a fixed low-only ratio; the original reference-assisted LOL inference is a distinct protocol.", "New unified training launcher not validated."],
@@ -94,8 +94,9 @@ MODEL_REGISTRY = {
         "storage_name": "LIME", "framework": "Classical CPU optimization",
         "source": "https://sites.google.com/view/xjguo/lime",
         "custom_source": "https://github.com/pvnieo/Low-light-Image-Enhancement",
-        "original_settings": {},
-        "original_settings_note": "Author MATLAB implementation; no checkpoint or training. Python implementation is a reimplementation, not the official MATLAB output.",
+        "original_settings": {"lambda_":.15,"sigma":2,"gamma":.7,"solver":1,"strategy":3,"post":False},
+        "original_settings_note": "Author MATLAB enhanceDemo.m exact default read from verified RAR. No checkpoint or training. MATLAB runtime required for protected .p solvers; Python reimplementation is not official MATLAB output.",
+        "original_source_archive":{"url":"https://drive.google.com/file/d/0BwVzAzXoqrSXb3prWUV1YzBjZzg/view?resourcekey=0-VZXvwdwr7QbH3FoX10yPXg","sha256":"16683aac77742334427ef60be0ce5a280882186b1755a50bf139817d1c5b23ed","size_bytes":6921587,"entrypoint":"enhanceDemo.m","runtime":"MATLAB with protected .p code (not executable in Octave)" },
         "original_checkpoint": {"type":"none","required":[]},
         "custom_settings": {"gamma": .6, "lambda_": .15, "sigma": 3., "eps": .001, "dual": False},
         "custom_settings_source": OLD_SOURCE + ":23974",
@@ -155,8 +156,104 @@ RETINEXFORMER_RELEASE = {
     "LOL-v2 / Synthetic": ("LOL_v2_synthetic.pth", "2f793853c6b1ba0b4a3ff12b7b10f0f2c851eaefda1006437eb3f35229838c4a", "RetinexFormer_LOL_v2_synthetic.yml"),
 }
 
+# START — Changed by Murat Delen
+# Title: Verify and prepare the author-released KinD++ checkpoint archive
+# Description: The published author archive is external to the Git repository.
+# Preserve its exact byte hash and validate every expected stage file without
+# mixing custom weights, unpacking arbitrary files, or mutating pinned sources.
+KIND_RELEASE_URL = "https://drive.google.com/open?id=1RuW6fgkDEQ6v9GMlcWgtWiGglew6jplO"
+KIND_RELEASE_DOWNLOAD = "https://drive.usercontent.google.com/download?id=1RuW6fgkDEQ6v9GMlcWgtWiGglew6jplO&export=download&confirm=t"
+KIND_RELEASE_SHA256 = "d78047145772c8b45d014eb9618c6769da521ca5181a461b7af5ec4dbcebdd3b"
+KIND_RELEASE_SIZE = 30900141
+KIND_RELEASE_FILES = {
+    "checkpoint/decom_model/checkpoint": "dd1b025d2e155283f5e300ce95bf6d5b6bc0f7fe010db73daa6975eb896ab9cb",
+    "checkpoint/decom_model/model.ckpt.data-00000-of-00001": "ca727ad95f4e8ef1878cb23707da1a230039306a9912e38dc94c9d4b76732c9f",
+    "checkpoint/decom_model/model.ckpt.index": "d540179de4e8460467997d39c2ea18a7f7f0e874673f7a53a9eebc4fad4fd92c",
+    "checkpoint/decom_model/model.ckpt.meta": "1f1df5a7b93a21ee6684b832b32f191af72314d811bdb404d55b3bc71b4695dc",
+    "checkpoint/illu_model/checkpoint": "dd1b025d2e155283f5e300ce95bf6d5b6bc0f7fe010db73daa6975eb896ab9cb",
+    "checkpoint/illu_model/model.ckpt.data-00000-of-00001": "6e485e5f34506809843b3f1d01d95c5b1722cd062e944b68e36a26130fc38ce1",
+    "checkpoint/illu_model/model.ckpt.index": "ef0a2a775855d87575fd0b008d81c090a388b2eb09f7aa4d6edc65e7f85576d0",
+    "checkpoint/illu_model/model.ckpt.meta": "ec4b930b0d7c77012dc059606354426b003b6a073211e2f977486e1fcd00e92d",
+    "checkpoint/restoration_model/checkpoint": "3b671fce9716cac6826f468520a733b896e934bec494f790869fcba9c2cc8b35",
+    "checkpoint/restoration_model/model.ckpt.data-00000-of-00001": "abe42004a52ad9227adc4b7871d9671eda923cc9375c3e4c3f4eb97eeb254370",
+    "checkpoint/restoration_model/model.ckpt.index": "48770e774e96e9d47a1d5e856373a9be1dab91a745de1972a17c4328d19631b9",
+    "checkpoint/restoration_model/model.ckpt.meta": "5c4b42f43fbba8ee8d7a9bd025d634c85c9c6f672bbdcf1012ff610c5aa518be",
+}
+
+def verify_kind_checkpoint(folder):
+    """Return exact author checkpoint evidence from a folder (no downloads)."""
+    folder=_absolute(folder)
+    if folder is None or not folder.is_dir():raise ValueError("No KinD++ author checkpoint folder")
+    expected={name.removeprefix("checkpoint/"):digest for name,digest in KIND_RELEASE_FILES.items()}
+    actual={p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+    if actual!=set(expected):raise ValueError("KinD++ checkpoint file set differs from author release")
+    evidence=[]
+    for relative,digest in expected.items():
+        path=folder/relative
+        if path.is_symlink() or not _is_within(path.resolve(),folder):
+            raise ValueError("KinD++ checkpoint path escapes extraction folder")
+        record=_file_evidence(path)
+        if record["sha256"]!=digest:raise ValueError("KinD++ author checkpoint hash differs: "+relative)
+        evidence.append(record)
+    return evidence
+
+def prepare_kind_checkpoint(cache_dir, archive_path=None):
+    """Explicitly get exact author weights; return separate verified checkpoint directory.
+
+    If the public direct download fails, an exact copy of author checkpoint.zip
+    can be passed as archive_path. No arbitrary archive format or member is unpacked.
+    """
+    import tempfile, zipfile, urllib.request, shutil
+    cache=_absolute(cache_dir)
+    cache.mkdir(parents=True,exist_ok=True)
+    dest=cache/"checkpoint"
+    if dest.exists():
+        verify_kind_checkpoint(dest)
+        return dest
+    source=_absolute(archive_path)
+    if source is None:
+        source=cache/"checkpoint.zip"
+        if not source.exists():
+            with tempfile.NamedTemporaryFile(prefix="kind-",suffix=".partial",dir=cache,delete=False) as temporary:
+                partial=Path(temporary.name)
+            try:
+                with urllib.request.urlopen(KIND_RELEASE_DOWNLOAD,timeout=120) as response,partial.open("wb") as out:
+                    size=0
+                    for block in iter(lambda:response.read(1024*1024),b""):
+                        size+=len(block)
+                        if size>KIND_RELEASE_SIZE:raise ValueError("KinD++ author archive exceeds expected size")
+                        out.write(block)
+                if partial.stat().st_size!=KIND_RELEASE_SIZE or _sha(partial)!=KIND_RELEASE_SHA256:
+                    raise ValueError("KinD++ download is not exact author archive; provide original checkpoint.zip")
+                if source.exists():raise FileExistsError(str(source))
+                partial.replace(source)
+            finally:partial.unlink(missing_ok=True)
+    if not source.is_file() or source.stat().st_size!=KIND_RELEASE_SIZE or _sha(source)!=KIND_RELEASE_SHA256:
+        raise ValueError("KinD++ author archive size or SHA-256 differs")
+    with tempfile.TemporaryDirectory(prefix="kind-extract-",dir=cache) as tmp:
+        work=Path(tmp)
+        with zipfile.ZipFile(source) as archive:
+            file_names=[member.filename for member in archive.infolist() if not member.is_dir()]
+            if len(file_names)!=len(KIND_RELEASE_FILES) or set(file_names)!=set(KIND_RELEASE_FILES):
+                raise ValueError("KinD++ archive members differ from expected author release")
+            for name,digest in KIND_RELEASE_FILES.items():
+                target=work/name
+                target.parent.mkdir(parents=True,exist_ok=True)
+                with archive.open(name) as src,target.open("xb") as out:
+                    shutil.copyfileobj(src,out)
+                if _sha(target)!=digest:raise ValueError("KinD++ extracted file hash differs: "+name)
+        verify_kind_checkpoint(work/"checkpoint")
+        if dest.exists():raise FileExistsError(str(dest))
+        (work/"checkpoint").rename(dest)
+    verify_kind_checkpoint(dest)
+    return dest
+# END — Changed by Murat Delen
+
+
 def prepare_original_checkpoint(model, dataset, cache_dir):
     """Explicit author-release download, byte hash verified; no alternate fallback."""
+    if model=="KinD++":
+        return prepare_kind_checkpoint(cache_dir)
     if model!="RetinexFormer" or dataset not in RETINEXFORMER_RELEASE:
         raise ValueError("No external hash-verified automatic release mapping for this profile")
     import urllib.request
@@ -265,8 +362,11 @@ def _native_plan(model,mode,dataset,root,output,source,revision,ckpt,settings,al
             prefix,parts=_tf_prefix(folder/name)
             weights[key]=str(prefix);files.extend(parts)
     elif model=="KinD++":
-        folder=source/"checkpoint" if author else ckpt
-        if author and not folder.is_dir():raise ValueError("Author KinD++ checkpoints are external Google Drive archives; published bytes not yet verified. Custom checkpoints cannot replace them.")
+        folder=ckpt
+        if author:
+            if folder is None:
+                raise ValueError("Run prepare_original_checkpoint('KinD++',dataset,cache_dir) to prepare verified official checkpoint.zip")
+            verify_kind_checkpoint(folder)
         if folder is None:raise ValueError("Select complete three-stage KinD++ checkpoint directory")
         for key,name in (("decom","decom_model"),("adjust","illu_model"),("restore","restoration_model")):
             directory=custom_assets.get(key) if custom_assets else folder/name
@@ -328,14 +428,18 @@ def _native_plan(model,mode,dataset,root,output,source,revision,ckpt,settings,al
     if author:
         for f in files:
             if model=="RetinexFormer" and f==Path(weights["weights"]):continue # publisher SHA-256 verified above
+            if model=="KinD++":continue # publisher archive and each exact extracted file SHA-256 verified above
             _tracked(source,f)
-        if model!="RetinexFormer" and ckpt is not None and ckpt not in files and ckpt!=source and ckpt!=source/"model" and ckpt!=source/"checkpoint" and ckpt!=source/"pretrained_model":
+        if model not in ("RetinexFormer","KinD++") and ckpt is not None and ckpt not in files and ckpt!=source and ckpt!=source/"model" and ckpt!=source/"checkpoint" and ckpt!=source/"pretrained_model":
             raise ValueError("Original Default ignores no custom checkpoints; remove the custom checkpoint path")
     evidence=[_file_evidence(f) for f in files]
     native={"model":model,"mode":mode,"dataset":dataset,"dataset_root":str(root),"output_dir":str(output),
             "source_dir":str(source),"source_revision":expected,"settings":settings,"weights":weights,
             "reference_assisted":assisted,"checkpoint_evidence":evidence,"original_checkpoint_profile":profile}
     plan["source_revision"]=expected;plan["checkpoint_evidence"]=evidence
+    if author and model=="KinD++":
+        plan["author_archive"]={"url":KIND_RELEASE_URL,"sha256":KIND_RELEASE_SHA256,"size":KIND_RELEASE_SIZE,
+                                "verification":"All 12 author checkpoint files match exact archive digests"}
     plan["original_checkpoint_profile"]=profile;plan["effective_settings"]=settings
     plan["reference_assisted"]=assisted
     plan["expected_output"]=str(output/"Enhanced")

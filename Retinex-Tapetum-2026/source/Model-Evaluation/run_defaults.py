@@ -45,8 +45,8 @@ def run_defaults(dataset,data,local_root,source_cache,weight_cache,models=MODELS
                 if original_profile not in profile_map: raise ValueError("Select an explicit author training profile for cross-dataset tests")
             if revision and m["source"].startswith("https://github.com/"):
                 src=prepare_checkout(name,source_cache/m["storage_name"]/revision,ORIGINAL)
-            if name=="RetinexFormer":
-                ck=prepare_original_checkpoint(name,original_profile,weight_cache/m["storage_name"])
+            if name in ("RetinexFormer","KinD++"):
+                ck=prepare_original_checkpoint(name,original_profile or dataset,weight_cache/m["storage_name"])
             plan=make_plan(name,ORIGINAL,dataset,dataset_root=data,output_dir=out,source_dir=src,source_revision=revision,
                            checkpoint=ck,operation="test",paired=paired,allow_reference_assisted=allow_author_reference and paired,
                            original_profile=original_profile)

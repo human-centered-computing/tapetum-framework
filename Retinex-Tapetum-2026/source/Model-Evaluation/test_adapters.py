@@ -116,6 +116,35 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(yes["original_checkpoint_profile"],"LOL-v1")
             self.assertEqual(yes["dataset"],"UHD-LL down4")
 
+    def test_kind_author_archive_hash_and_safe_file_set(self):
+        import zipfile,hashlib
+        archive=self.base/"author.zip"
+        contents={}
+        for stage in ("decom_model","illu_model","restoration_model"):
+            contents[f"checkpoint/{stage}/checkpoint"]=b'model_checkpoint_path: "model.ckpt"'
+            for ext in (".index",".data-00000-of-00001",".meta"):
+                contents[f"checkpoint/{stage}/model.ckpt{ext}"]=b"synthetic-"+stage.encode()+ext.encode()
+        with zipfile.ZipFile(archive,"w") as z:
+            for name,data in contents.items():z.writestr(name,data)
+        digests={k:hashlib.sha256(v).hexdigest() for k,v in contents.items()}
+        overrides={"KIND_RELEASE_FILES":digests,"KIND_RELEASE_SHA256":a._sha(archive),
+                   "KIND_RELEASE_SIZE":archive.stat().st_size}
+        with patch.multiple(a,**overrides):
+            folder=a.prepare_kind_checkpoint(self.base/"cache",archive)
+            self.assertEqual(len(a.verify_kind_checkpoint(folder)),12)
+            self.assertEqual(a.prepare_kind_checkpoint(self.base/"cache",archive),folder)
+            self.assertFalse((self.base/"cache/evil").exists())
+            source=self.base/"kind";source.mkdir()
+            with patch.object(a,"_validate_checkout"):
+                plan=a.make_plan("KinD++",a.ORIGINAL,"LOL-v1",dataset_root=self.root,
+                     output_dir=self.base/"out",source_dir=source,checkpoint=folder,allow_reference_assisted=True)
+                self.assertEqual(plan["status"],"ready",plan["blocked_reasons"])
+                self.assertTrue(plan["reference_assisted"])
+                self.assertEqual(len(plan["checkpoint_evidence"]),12)
+                self.assertEqual(plan["author_archive"]["sha256"],a._sha(archive))
+            (folder/"illu_model/model.ckpt.index").write_bytes(b"tampered")
+            with self.assertRaises(ValueError):a.verify_kind_checkpoint(folder)
+
     def test_target_assisted_never_implicit(self):
         source=self.base/"uretinex";source.mkdir()
         with patch.object(a,"_validate_checkout"):
