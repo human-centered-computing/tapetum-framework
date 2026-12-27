@@ -8,6 +8,7 @@ from datetime import datetime
 import importlib.util, importlib.metadata, json, sys, subprocess, shutil
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from output_paths import Routing
+import project_standards as standards
 FULL=('psnr','ssim','lpips')
 NAMES={'psnr':'PSNR','ssim':'SSIM','lpips':'LPIPS','niqe':'NIQE','brisque':'BRISQUE','pi':'PI','loe':'LOE','reflectance-noise':'Reflectance noise','illumination-noise':'Illumination noise','relit-noise':'Relit illumination noise','enhanced-noise':'Enhanced noise','performance':'Parameters / latency / FPS','visual':'Visual comparison'}
 ROOT=Path('/content/Retinex-Tapetum-2026')
@@ -63,6 +64,16 @@ def show(catalog=None):
                 w.value=state[k] if paired else False
         kind.value='<b>Referanslı:</b> Tüm metrikler seçilebilir.' if paired else '<b>Referanssız:</b> PSNR, SSIM ve LPIPS devre dışı.'
     test_set.observe(update,names='value');update()
+    def apply_standards(d):
+        if train_btn.disabled or test_btn.disabled:raise RuntimeError('Training or test running; defaults not changed')
+        standards.bind(d,{'train_dataset':[train_set],'test_dataset':[test_set],'epochs':[epoch_d,epoch_r],'batch':[batch],'crop':[crop],'seed':[seed],'mode':[routing.mode],'save_to_drive':[save,test_save],'resume':[resume],'overwrite':[overwrite,test_overwrite],'backup':[backup,test_backup],'auto_test':[after]})
+        if 'metrics' in d:
+            for k,w in metric.items():
+                if k in FULL:state[k]=k in d['metrics']
+                w.value=k in d['metrics'] and not w.disabled
+            update()
+    standards.register('RetinexNet',apply_standards)
+
     def data_path(k):
         return Path(catalog.get(k,{}).get('local_folder') or ROOT.joinpath('datasets',*k.split(' / ')))
     def mount():

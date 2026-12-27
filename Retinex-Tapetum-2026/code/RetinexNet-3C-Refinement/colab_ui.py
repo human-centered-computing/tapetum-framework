@@ -10,6 +10,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import colab_runner as runner
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from output_paths import Routing
+import project_standards as standards
 PAIRED=['RetinexNet-Dataset','LOL-v1','LOL-v2 / Real_captured','LOL-v2 / Synthetic','UHD-LL down4','UHD-LL 4K','LSRW / Huawei','LSRW / Nikon','LoLI-Street']
 UNPAIRED=['LIME','DICM','MEF','NPE','VV']
 INPUTS=('low','reflectance','illumination','relit','clean-reflectance','clean-illumination','structure')
@@ -49,6 +50,16 @@ def show(catalog=None):
             w.value=metric_state.get(k,w.value) if paired else False
         status.value='Referanslı: tüm metrikler seçilebilir.' if paired else 'Referanssız: PSNR, SSIM ve LPIPS devre dışı.'
     test.observe(update,names='value');update()
+    def apply_standards(d):
+        if run_train.disabled or run_test.disabled:raise RuntimeError('Training or test running; defaults not changed')
+        standards.bind(d,{'train_dataset':[train],'test_dataset':[test],'epochs':[knobs['epochs']],'batch':[knobs['batch']],'crop':[knobs['crop']],'seed':[knobs['seed']],'mode':[routing.mode],'save_to_drive':[save,test_save,frozen_drive],'resume':[resume],'overwrite':[overwrite,test_overwrite],'backup':[backup,test_backup],'auto_test':[after]})
+        if 'metrics' in d:
+            for k,w in metrics.items():
+                if k in runner.FULL:metric_state[k]=k in d['metrics']
+                w.value=k in d['metrics'] and not w.disabled
+            update()
+    standards.register('RetinexNet-3C-Refinement',apply_standards)
+
     def ensure_drive(needed):
         if needed and not Path('/content/drive/MyDrive').is_dir():
             from google.colab import drive

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "defaults": {
+    "train_dataset": "RetinexNet-Dataset",
+    "test_dataset": "RetinexNet-Dataset",
+    "epochs": 100,
+    "batch": 16,
+    "crop": 96,
+    "seed": 42,
+    "mode": "Test",
+    "save_to_drive": true,
+    "resume": true,
+    "overwrite": false,
+    "backup": true,
+    "auto_test": false,
+    "metrics": ["psnr", "ssim", "lpips", "niqe", "brisque", "pi", "loe", "reflectance-noise", "illumination-noise", "relit-noise", "enhanced-noise", "performance", "visual"]
+  }
+}
