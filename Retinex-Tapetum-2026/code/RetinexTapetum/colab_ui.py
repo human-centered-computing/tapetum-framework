@@ -102,7 +102,7 @@ def show(catalog=None):
             except (Exception,KeyboardInterrupt) as e:print('Eğitim durdu:',e,flush=True)
             finally:trb.disabled=teb.disabled=False
     trb.on_click(on_train);teb.on_click(on_test)
-    display(W.VBox([W.HTML('<h3>RetinexTapetum v2 — Toplamsal Ortak Eğitim ve Test</h3>'),route.panel,
+    display(W.VBox([W.HTML('<h3>RetinexTapetum — Toplamsal Ortak Eğitim ve Test</h3>'),route.panel,
       W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
       train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,W.VBox(list(m.values())),test_png,W.HBox([test_over,test_backup,test_save]),teb,el]))
 # END — Changed by Murat Delen

@@ -97,4 +97,4 @@ def show(mode, catalog=None):
     run.on_click(start)
     description = 'DecomNet ve 5.3.3 birleşik Tapetum sabit. Yeni Wiener Refinement sıfırdan eğitilir; yalnızca bu aşama çalışır.' if mode=='refinement' else 'DecomNet sabit; yalnız seçili Tapetum mekanizması sıfırdan eğitilir ve test edilir. Refinement kullanılmaz.'
     controls = [] if mode=='compare' else [W.HTML(description),operation]
-    display(W.VBox([W.HTML(f'<h3>5.3 v3 — {LABELS[mode]} (Toplamsal)</h3>'),*controls,W.HTML(f'Veri: {DATASET}<br>Sonuç: {r}'),run,status,log]))
+    display(W.VBox([W.HTML(f'<h3>5.3 — {LABELS[mode]} (Toplamsal)</h3>'),*controls,W.HTML(f'Veri: {DATASET}<br>Sonuç: {r}'),run,status,log]))
