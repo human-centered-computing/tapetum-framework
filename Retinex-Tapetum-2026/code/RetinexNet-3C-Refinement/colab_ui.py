@@ -42,6 +42,12 @@ def show(catalog=None,runner=None):
     labels={'psnr':'PSNR','ssim':'SSIM','lpips':'LPIPS','niqe':'NIQE','brisque':'BRISQUE','pi':'PI','loe':'LOE','reflectance-noise':'Reflectance noise','illumination-noise':'Illumination noise','relit-noise':'Relit illumination noise','enhanced-noise':'Enhanced noise','performance':'Parameters / latency / FPS','visual':'Visual comparison'}
     metrics={k:W.Checkbox(value=k in ('psnr','ssim','lpips','performance','visual'),description=labels[k],indent=False) for k in runner.OPTIONS}
     frozen_drive=W.Checkbox(value=True,description=runner.BASE_MODEL+' sabit ağırlıkları Drive’dan')
+    frozen_input=W.Text(description='Başlangıç checkpoint yolu',layout=W.Layout(width='98%'),style={'description_width':'initial'})
+    def refresh_frozen(change=None):
+        frozen_input.layout.display='' if routing.mode.value=='Test' else 'none'
+        frozen_input.value=str(runner.frozen_path(runner.DRIVE if frozen_drive.value else runner.ROOT,train.value))
+    for widget in (routing.mode,train,frozen_drive):widget.observe(refresh_frozen,names='value')
+    refresh_frozen()
     run_train=W.Button(description='Eğitimi başlat',button_style='success');run_test=W.Button(description='Testi başlat',button_style='info');tl,Wl=W.Output(),W.Output();status=W.HTML();metric_state={}
     def update(change=None):
         paired=modes[test.value]
@@ -72,7 +78,7 @@ def show(catalog=None,runner=None):
                 if mod=='tf_keras':pkg+='=='+'.'.join(importlib.metadata.version('tensorflow').split('.')[:2])+'.*'
                 subprocess.run([sys.executable,'-m','pip','install',pkg],check=True)
     def data_path(k):return Path(catalog.get(k,{}).get('local_folder') or runner.ROOT.joinpath('datasets',*runner.parts(k)))
-    def frozen():return runner.frozen_path(runner.DRIVE if frozen_drive.value else runner.ROOT,train.value)
+    def frozen():return runner.frozen_source(runner.DRIVE if frozen_drive.value else runner.ROOT,train.value,routing.mode.value,frozen_input.value)
     def model():return routing.weight_path()
     def on_train(_):
         with tl:
@@ -105,7 +111,7 @@ def show(catalog=None,runner=None):
             except (Exception,KeyboardInterrupt) as e:print('Test durdu:',e,flush=True)
             finally:run_train.disabled=run_test.disabled=False
     run_train.on_click(on_train);run_test.on_click(on_test)
-    training=W.VBox([W.HTML('<h4>Eğitim</h4>'),train,frozen_drive,W.HTML('Frozen '+runner.BASE_MODEL+' checkpoint; only the residual branch is trained. Project defaults 100 epochs, crop 96, batch 16; historical model-specific constant Adam LR, Train/validation split.'),*[W.HBox([knobs[k] for k in list(defaults)[i:i+2]]) for i in range(0,len(defaults),2)],W.HTML('Auxiliary inputs'),W.VBox(list(inputs.values())),resume,W.HBox([overwrite,backup,save]),run_train,tl],layout=W.Layout(border='1px solid #888',padding='10px'))
+    training=W.VBox([W.HTML('<h4>Eğitim</h4>'),train,frozen_drive,frozen_input,W.HTML('Frozen '+runner.BASE_MODEL+' checkpoint; only the residual branch is trained. Project defaults 100 epochs, crop 96, batch 16; historical model-specific constant Adam LR, Train/validation split.'),*[W.HBox([knobs[k] for k in list(defaults)[i:i+2]]) for i in range(0,len(defaults),2)],W.HTML('Auxiliary inputs'),W.VBox(list(inputs.values())),resume,W.HBox([overwrite,backup,save]),run_train,tl],layout=W.Layout(border='1px solid #888',padding='10px'))
     testing=W.VBox([W.HTML('<h4>Bağımsız Test ve Değerlendirme</h4>'),test,status,W.HTML('Referanslı metrikler'),W.HBox([metrics[k] for k in runner.FULL]),W.HTML('Referanssız metrikler'),W.HBox([metrics[k] for k in runner.BLIND]),W.VBox([metrics[k] for k in runner.NOISE+('performance','visual')]),W.HBox([test_overwrite,test_backup,test_save]),after,run_test,Wl],layout=W.Layout(border='1px solid #888',padding='10px'))
     display(W.VBox([W.HTML('<h3>'+runner.MODEL+' — Eğitim ve Test</h3>'),routing.panel,training,testing]))
 # END — Changed by Murat Delen

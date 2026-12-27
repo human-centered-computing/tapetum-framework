@@ -6,8 +6,12 @@ from PIL import Image,ImageDraw
 import torch
 from wiener_residual import MODES,INPUT_OPTIONS,ResidualRefiner,guide
 
-FULL=Path(__file__).resolve().parent.parent/'6-RetinexNet-Full'/'workflow.py'
-sys.path.insert(0,str(FULL.parents[2]))
+# START — Changed by Murat Delen: canonical source layout
+CODE=Path(__file__).resolve().parent.parent
+FULL=CODE/'RetinexNet-3C'/'workflow.py'
+LOSS_DIR=CODE/'RetinexNet-3C-Refinement-Tapetum'/'Common'/'Reference'
+sys.path.insert(0,str(LOSS_DIR))
+# END — Changed by Murat Delen
 from losses import charbonnier_loss,ssim_loss
 
 def objective(pred,target,a):
@@ -96,7 +100,7 @@ def make_inputs(x,frozen,a,mode):
 def cfg(a,identity,tr,va):
     return dict(frozen=identity,train=full.fingerprint(tr),validation=full.fingerprint(va),seed=a.seed,
        crop=a.crop,batch=a.batch,epochs=a.epochs,lr=a.lr,width=a.width,pool=a.pool,window=a.window,
-       strength=a.strength,loss={'target':'paired normal RGB','charbonnier':a.w_char,'ssim':a.w_ssim,'loss_sha':full.sha(FULL.parents[2]/'losses.py')},source_sha=full.sha(Path(__file__)),
+       strength=a.strength,loss={'target':'paired normal RGB','charbonnier':a.w_char,'ssim':a.w_ssim,'loss_sha':full.sha(LOSS_DIR/'losses.py')},source_sha=full.sha(Path(__file__)),
        guide_sha=full.sha(Path(__file__).with_name('wiener_residual.py')),input_channels=22 if getattr(a,'inputs',None) is not None else 7,selected_inputs=sorted(a.inputs) if getattr(a,'inputs',None) is not None else ['low','structure'])
 
 def train(a,mode,frozen,protocol,tr,va):
