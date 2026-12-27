@@ -16,3 +16,9 @@ Sabit [RetinexNet-3C](../Retinex-3C/workflow.py) enhancement çıktısına eklen
 | 153–254 | Test metrikleri, görüntü kayıtları ve eşleşen temel karşılaştırma |
 
 Yorumlu dosyalarda START, Title, Description ve END kullanılır. Özgün RetinexNet'te artık ağ yoktur; hayali eski kod yazılmaz. Yorumlu kaynakların AST'si çalıştırılan kodla eşdeğerdir. Önceki kaynak SHA değerleri, ağırlıklar, deney ve kayıt yolları aynen korunur. Colab sabit GitHub commit'inden doğrulama yaparak çeker.
+
+## Bağımsız standart kontroller
+
+`colab_ui.py` eğitim ve test bölümlerini bağımsız sunar; `colab_runner.py` özgün tarihsel Wiener kaynaklarını sabit GitHub sürümünden SHA256 ile doğrular ve RetinexNet-3C ağırlıklarını değiştirmeden yalnız residual ağı eğitir. Kayıtlar `models/RetinexNet-3C-Refinement/<dataset>/checkpoints` ve `Result/RetinexNet-3C-Refinement/<dataset>`; farklı test veri seti için `Cross-Dataset/<test>/trained-on-<train>` kullanılır. Deney ismi yoktur. Uyumlu yarım eğitim sürdürülebilir; tamamlanana kadar eski kayıt korunur ve varsayılan olarak tarihli yedeği alınır. Yeni ortak proje varsayılanları: 100 epoch, batch 16, crop 96. Tarihsel çalışma 120 epoch/crop 48 kullanmıştı. Modele özel sabit Adam LR .001, seed 42, Low+Wiener yapısal girdi, Charbonnier 1.0 ve SSIM .35 korunur. Uyumsuz tarihsel eğitim sessizce sürdürülmez.
+
+Bağımsız değerlendirmede referanslı/referanssız test desteği vardır; referans yoksa PSNR, SSIM ve LPIPS kapalıdır. Aynı 4.1 sabit RGB 8-bit değerlendirme motoru kullanılır. Görüntü başına ve özet CSV, protokol ve SHA256 kayıtları, Hyperparameters.json ve complete.json oluşturulur. Gerçek GPU eğitimi ve gerçek veri seti testi yerel olarak çalıştırılmadı; sözdizimi, yol, metrik seçimi ve eski kayıt koruma testleri sentetik olarak geçmiştir.
