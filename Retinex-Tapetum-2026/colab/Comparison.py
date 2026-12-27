@@ -4,13 +4,13 @@
 # Description: Colab only downloads and verifies source, then opens the chosen panel.
 from pathlib import Path
 import hashlib, urllib.request, importlib.util
-_revision='08dfd5df7a10216949ee96e7fb585140a44e9fc8'
+_revision='649f653a81fd5d72493e7cf4ef4551899bfdad2d'
 _url='https://raw.githubusercontent.com/human-centered-computing/tapetum-framework/'+_revision+'/Retinex-Tapetum-2026/code/bootstrap.py'
 _data=urllib.request.urlopen(_url,timeout=60).read()
-if hashlib.sha256(_data).hexdigest()!='195f4ce5d94285a0e5d6d05f086ef7565e41931a5d09ff9ac50a3b3026d54a00':raise ValueError('Bootstrap SHA mismatch')
+if hashlib.sha256(_data).hexdigest()!='9efd328f7c343cb041e4f62b9de072a452a6c56132fb10efb89e29f4a52b4a06':raise ValueError('Bootstrap SHA mismatch')
 _path=Path('/content/Retinex-Tapetum-2026/code/bootstrap.py');_path.parent.mkdir(parents=True,exist_ok=True);_path.write_bytes(_data)
 _spec=importlib.util.spec_from_file_location('retinex_code_bootstrap',_path);_bootstrap=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(_bootstrap)
-_code=_bootstrap.load(_revision,'ee2a39a7c5485dcd29bf3734990d9b4b68a513531c6d44a3bc2c1f8067078dd2')
+_code=_bootstrap.load(_revision,'57d93bfa8cc8ac1fc9d063090cb4d5346aebb5f15abdf4e441093567c8b5233c')
 _ui_spec=importlib.util.spec_from_file_location('retinex_compare_ui',_code/'compare_retinex.py')
 _ui=importlib.util.module_from_spec(_ui_spec);_ui_spec.loader.exec_module(_ui)
 _ui.show()

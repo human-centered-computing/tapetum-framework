@@ -78,6 +78,20 @@
       "refinement": {
         "Refined": true
       }
+    },
+    "RetinexNet-Refinement": {
+      "reflectance": {
+        "Reflectance": true
+      },
+      "illumination": {
+        "Illumination": true
+      },
+      "enhancement": {
+        "Enhanced": true
+      },
+      "refinement": {
+        "Refined": true
+      }
     }
   }
 }

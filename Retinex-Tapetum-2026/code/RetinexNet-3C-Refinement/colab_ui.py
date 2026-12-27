@@ -7,7 +7,8 @@
 import importlib.util,importlib.metadata,sys,subprocess
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import colab_runner as runner
+_runner_spec=importlib.util.spec_from_file_location('retinex_3c_refinement_runner',Path(__file__).resolve().parent/'colab_runner.py')
+_default_runner=importlib.util.module_from_spec(_runner_spec);_runner_spec.loader.exec_module(_default_runner)
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from output_paths import Routing
 import project_standards as standards
@@ -21,7 +22,8 @@ def catalog_options(catalog):
         if mode=='paired':modes[k]=True
         elif mode in ('unpaired','no_reference','no-reference','unpaired_rgb','unpaired-rgb','reference-free'):modes[k]=False
     return modes
-def show(catalog=None):
+def show(catalog=None,runner=None):
+    runner=runner or _default_runner
     import ipywidgets as W
     from IPython.display import display,clear_output
     try:
@@ -36,10 +38,10 @@ def show(catalog=None):
     inputs={k:W.Checkbox(value=k in ('low','structure'),description=k) for k in INPUTS}
     resume=W.Checkbox(value=True,description='Eğitime devam et');overwrite=W.Checkbox(value=False,description='Üzerine yaz');backup=W.Checkbox(value=True,description='Eskisini yedekle');save=W.Checkbox(value=True,description='Drive’a kaydet')
     test_overwrite=W.Checkbox(value=False,description='Test sonucunun üzerine yaz');test_backup=W.Checkbox(value=True,description='Eski test sonucunu yedekle');test_save=W.Checkbox(value=True,description='Testi Drive’a kaydet');after=W.Checkbox(value=False,description='Eğitim ardından testi çalıştır')
-    routing=Routing(W,'RetinexNet-3C-Refinement',train,test,save,test_save,runner.ROOT,runner.DRIVE)
+    routing=Routing(W,runner.MODEL,train,test,save,test_save,runner.ROOT,runner.DRIVE)
     labels={'psnr':'PSNR','ssim':'SSIM','lpips':'LPIPS','niqe':'NIQE','brisque':'BRISQUE','pi':'PI','loe':'LOE','reflectance-noise':'Reflectance noise','illumination-noise':'Illumination noise','relit-noise':'Relit illumination noise','enhanced-noise':'Enhanced noise','performance':'Parameters / latency / FPS','visual':'Visual comparison'}
     metrics={k:W.Checkbox(value=k in ('psnr','ssim','lpips','performance','visual'),description=labels[k],indent=False) for k in runner.OPTIONS}
-    frozen_drive=W.Checkbox(value=True,description='RetinexNet-3C sabit ağırlıkları Drive’dan')
+    frozen_drive=W.Checkbox(value=True,description=runner.BASE_MODEL+' sabit ağırlıkları Drive’dan')
     run_train=W.Button(description='Eğitimi başlat',button_style='success');run_test=W.Button(description='Testi başlat',button_style='info');tl,Wl=W.Output(),W.Output();status=W.HTML();metric_state={}
     def update(change=None):
         paired=modes[test.value]
@@ -58,7 +60,7 @@ def show(catalog=None):
                 if k in runner.FULL:metric_state[k]=k in d['metrics']
                 w.value=k in d['metrics'] and not w.disabled
             update()
-    standards.register('RetinexNet-3C-Refinement',apply_standards)
+    standards.register(runner.MODEL,apply_standards)
 
     def ensure_drive(needed):
         if needed and not Path('/content/drive/MyDrive').is_dir():
@@ -103,7 +105,7 @@ def show(catalog=None):
             except (Exception,KeyboardInterrupt) as e:print('Test durdu:',e,flush=True)
             finally:run_train.disabled=run_test.disabled=False
     run_train.on_click(on_train);run_test.on_click(on_test)
-    training=W.VBox([W.HTML('<h4>Eğitim</h4>'),train,frozen_drive,W.HTML('Frozen RetinexNet-3C checkpoint; only the residual branch is trained. Project defaults 100 epochs, crop 96, batch 16; historical model-specific constant Adam LR, Train/validation split.'),*[W.HBox([knobs[k] for k in list(defaults)[i:i+2]]) for i in range(0,len(defaults),2)],W.HTML('Auxiliary inputs'),W.VBox(list(inputs.values())),resume,W.HBox([overwrite,backup,save]),run_train,tl],layout=W.Layout(border='1px solid #888',padding='10px'))
+    training=W.VBox([W.HTML('<h4>Eğitim</h4>'),train,frozen_drive,W.HTML('Frozen '+runner.BASE_MODEL+' checkpoint; only the residual branch is trained. Project defaults 100 epochs, crop 96, batch 16; historical model-specific constant Adam LR, Train/validation split.'),*[W.HBox([knobs[k] for k in list(defaults)[i:i+2]]) for i in range(0,len(defaults),2)],W.HTML('Auxiliary inputs'),W.VBox(list(inputs.values())),resume,W.HBox([overwrite,backup,save]),run_train,tl],layout=W.Layout(border='1px solid #888',padding='10px'))
     testing=W.VBox([W.HTML('<h4>Bağımsız Test ve Değerlendirme</h4>'),test,status,W.HTML('Referanslı metrikler'),W.HBox([metrics[k] for k in runner.FULL]),W.HTML('Referanssız metrikler'),W.HBox([metrics[k] for k in runner.BLIND]),W.VBox([metrics[k] for k in runner.NOISE+('performance','visual')]),W.HBox([test_overwrite,test_backup,test_save]),after,run_test,Wl],layout=W.Layout(border='1px solid #888',padding='10px'))
-    display(W.VBox([W.HTML('<h3>RetinexNet-3C-Refinement — Eğitim ve Test</h3>'),routing.panel,training,testing]))
+    display(W.VBox([W.HTML('<h3>'+runner.MODEL+' — Eğitim ve Test</h3>'),routing.panel,training,testing]))
 # END — Changed by Murat Delen
