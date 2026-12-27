@@ -1,5 +1,7 @@
 # Retinex-3C-Refinement-Tapetum-Spatial
 
+Bağımsız çalıştırmak için tüm model ailesi klasörünü alın; [Türkçe bağımsız çalıştırma ve kaynak açıklaması](../README-TR.md). Bu dosyadaki deney tanımı ve önceki kaynak kayıtları korunmuştur.
+
 Referans: [Retinex-3C-Refinement](../../RetinexNet-3C-Refinement/README-TR.md). Özgün [RetinexNet kaynak commit'i](https://github.com/weichen582/RetinexNet/blob/fdc15ebc179209d17c77371a825df351a5be3ff5/model.py); [5.2 kaynak commit'i](https://github.com/human-centered-computing/tapetum-framework/tree/046ef6b1d94f39b7ea3537f1614b78d5afb9d3d8/Retinex-Tapetum-2026/source/Tests/5-RetinexNet-3C-Detail).
 
 - Eski akış: DecomNet → RelightNet → RGB birleştirme → Wiener artık iyileştirme.
@@ -15,12 +17,12 @@ RGB: yalnız imzalı RGB dikkat ağı; Spatial: yalnız karanlık kapılı uzams
 
 | Kayıp / fonksiyon | Katsayı | Görev | Kaynak |
 |---|---:|---|---|
-| charbonnier_loss | 1.0 | Piksel farkını dayanıklı L1 benzeri kayıpla azaltır. | [`losses.py`:29](../Common/Reference/losses.py#L29) |
-| ssim_loss | 0.35 | Yapısal benzerlik kaybı, 1 − SSIM. | [`losses.py`:46](../Common/Reference/losses.py#L46) |
-| chroma_consistency_loss | 0.12 | Renk oranlarını normal hedefe yaklaştırır. | [`losses.py`:83](../Common/Reference/losses.py#L83) |
-| luminance-charbonnier | 1.0 | Parlaklık farkını Charbonnier ile azaltır. | [`losses.py`:29](../Common/Reference/losses.py#L29) |
-| luminance-ssim | 0.35 | Parlaklık yapısının benzerliğini korur. | [`losses.py`:46](../Common/Reference/losses.py#L46) |
-| illumination_smoothness_loss | 0.06 | Aydınlatma haritasını görüntü kenarlarına duyarlı düzenler. | [`losses.py`:163](../Common/Reference/losses.py#L163) |
+| charbonnier_loss | 1.0 | Piksel farkını dayanıklı L1 benzeri kayıpla azaltır. | [`losses.py`:29](../Standalone/losses.py#L29) |
+| ssim_loss | 0.35 | Yapısal benzerlik kaybı, 1 − SSIM. | [`losses.py`:46](../Standalone/losses.py#L46) |
+| chroma_consistency_loss | 0.12 | Renk oranlarını normal hedefe yaklaştırır. | [`losses.py`:83](../Standalone/losses.py#L83) |
+| luminance-charbonnier | 1.0 | Parlaklık farkını Charbonnier ile azaltır. | [`losses.py`:29](../Standalone/losses.py#L29) |
+| luminance-ssim | 0.35 | Parlaklık yapısının benzerliğini korur. | [`losses.py`:46](../Standalone/losses.py#L46) |
+| illumination_smoothness_loss | 0.06 | Aydınlatma haritasını görüntü kenarlarına duyarlı düzenler. | [`losses.py`:163](../Standalone/losses.py#L163) |
 
 RGB önerilen başlangıç seti ilk üç satır; Spatial son üç satır; birleşik koşu ikisini seçebilir. CLI `--losses` açıkça seçilen terimleri ve katsayıları gerektirir; altı terimin hepsi her çalışmada zorunlu değildir. Gerçek kullanılan değerler protokolde kaydedilir. Diğer ortak kayıplar mevcut olsa da bu üç deneyin motoru yalnız bu altı anahtarı kabul eder.
 

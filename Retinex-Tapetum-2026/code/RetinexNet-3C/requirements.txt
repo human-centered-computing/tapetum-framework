@@ -1,0 +1,7 @@
+# Install matching TensorFlow and tf-keras minor versions.
+tensorflow>=2.15,<2.20
+tf-keras>=2.15,<2.20
+numpy
+Pillow
+scipy
+scikit-image

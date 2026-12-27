@@ -44,3 +44,53 @@ Adam, tek optimizer, varsayılan LR 0.0001, gradyan normu sınırı 1.0. Ortak b
 
 
 Varsayılan ortak özellik genişliği 64: 312.503 eğitilebilir parametre; 32 için 234.043, 128 için 614.575. Ayrıştırma genişliği sabit 64, RGB giriş/çıkışları üç kanaldır.
+
+## Bağımsız model klasörü (Colab paneli ve proje üst klasörü olmadan)
+
+`RetinexTapetum` klasörünün tamamını herhangi bir dizine kopyalayın.
+Python 3.9+ (PyTorch platform desteğine göre) ve `requirements.txt`
+paketleri, eğitim ve temel değerlendirme için yeterli. LPIPS ve PyIQA
+ölçütleri için `requirements-metrics.txt` ek bağımlılıklarını kurun;
+öğrenilmiş kalite ölçütleri standart önbellekte kendi paket ağırlıklarını
+isteyebilir. **Model eğitimi, dışarıdan başka model ağırlığı veya kardeş
+klasörden model kaynak kodu indirmez.**
+
+Veri düzeni: `Train/Low`, `Train/Normal`, `Test/Low`, `Test/Normal`;
+eşleşmiş dosya gövdeleri. Yeni ve birbirinden ayrı çıktı yolları kullanın:
+
+```bash
+python -m pip install -r requirements.txt
+python standalone.py train --dataset /veri/dataset --output /yeni/checkpoints --epochs 100 --batch-size 16 --crop 96 --seed 42 --base 64 --lr 0.0001 --lambda-max 1.35
+python standalone.py test --dataset /veri/dataset --weights /yeni/checkpoints --output /yeni/results --paired --metrics psnr ssim loe performance visual --png
+```
+
+CUDA varsa otomatik GPU, yoksa CPU kullanılır; `--device cpu` veya
+`--device cuda` ile açıkça belirlenebilir. Eşlenmemiş veri için
+`--paired` kullanılmaz; referans gerektirmeyen ölçütler seçilir. LPIPS,
+NIQE, BRISQUE ve PI için isteğe bağlı paket ve önbellek gerekir. Var olan
+çıktıya açıkça `--overwrite` verilmeden yazılmaz; devam eğitimi aynı
+protokolü gerektirir. Colab proje arayüzü isteğe bağlıdır ve bu komutla
+çalışmaz.
+
+### Kaynak kökeni ve yeniden üretilebilirlik
+
+- Çekirdek model, eğitim ve kayıp kaynakları, doğrulanmış
+  [5c4c86d](https://github.com/human-centered-computing/tapetum-framework/tree/5c4c86db5533889de90a601a2d6f08d605462b64/Retinex-Tapetum-2026/code/RetinexTapetum)
+  revizyonundaki dosyalardır. Önceki yerel kopyadaki 32/128 varsayılan
+  genişlik farkları, yalnız bu doğrulanmış değişiklikler eşleştirilerek 64
+  ile güncellendi. Colab revizyonunun çekirdek dosya baytları korunur.
+- Ayrıştırma topolojisi RetinexNet-3C deneyinden uyarlanmıştır; PyTorch
+  modelinin tüm katmanları `model.py` içinde doğrudan tanımlıdır.
+  Çalışma anında model yaması veya başka model import'u yoktur. Özgün
+  [RetinexNet kaynağı](https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5)
+  bilimsel referanstır; TensorFlow çalıştırılabilir kodunun kopyası değildir.
+- `evaluate_metrics.py`, ortak
+  [c7cdef4](https://github.com/human-centered-computing/tapetum-framework/blob/c7cdef4a1ab0e470a675980b31d868dcb7a24aa6/Retinex-Tapetum-2026/source/Model-Evaluation/evaluate.py)
+  değerlendirme motorunun birebir kopyasıdır. SHA-256
+  `9b96a4c00db7519d968179529e7427c34b3f90a9d250e0ddd5920d54b628c023`.
+- Bu paketleme yalnız `standalone.py`, bağımlılık listeleri ve
+  dokümantasyon ekler; doğrulanmış çekirdek eğitim hash'lerini değiştirmez.
+  Checkpoint doğrulaması aynen sürer; farklı tarihsel kaynakla üretilen
+  ağırlıkların kökeni sessizce değiştirilmez.
+
+Bağımsız klasörde, depo kökündeki özgün AGPL-3.0 lisansı [LICENSE](LICENSE) dosyasında korunur. Paketleme farklı lisans getirmez.

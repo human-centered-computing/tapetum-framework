@@ -1,33 +1,32 @@
-# Retinex-3C
+# RetinexNet-3C
 
-RetinexNet with three illumination channels; reflectance remains RGB. The original DecomNet, RelightNet and loss definitions are retained except the seven channel-required transformations.
+RetinexNet-3C is derived from [RetinexNet](https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5), extending single-channel illumination to RGB. The original MIT license, RGB reflectance, loss weights, Adam and two-stage training remain unchanged.
 
-- model.py: the author's pinned model with the old statements commented out and every changed block bracketed by START/END — Changed by Murat Delen / Murat Delen tarafından değiştirilmiştir.
-- upstream_model.py: exact original source at fdc15ebc179209d17c77371a825df351a5be3ff5 (MIT; LICENSE). Git blob ad784fbd80cc1eea6cd36fe6ced4944c77fd4af0.
-- workflow.py: byte-identical, actually used full 1C/3C training/testing workflow. It builds the same 3C transformation from verified upstream source; comments in the annotated model do not alter the AST. Its original SHA-256 is preserved for existing checkpoint compatibility. Run with --channels 3 for 3C; --channels 1 for the original RetinexNet.
+## Changes relative to RetinexNet
 
-## Reference and change map
-Original author: Chen Wei and collaborators, [RetinexNet model.py at the fixed reference revision](https://github.com/weichen582/RetinexNet/blob/fdc15ebc179209d17c77371a825df351a5be3ff5/model.py). The original MIT notice is retained. The previously executed workflow is [the pinned historical source](https://github.com/human-centered-computing/tapetum-framework/blob/f6c3ee9ddd10073a7131680d0f4531f91515c967/Retinex-Tapetum-2026/source/Tests/6-RetinexNet-Full/workflow.py), SHA-256 d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890.
-
-Every modified block in `model.py` has START, Title, Description, the commented original, the replacement, and END.
+All seven changes are marked START/END in [model.py](model.py), with the previous statements retained as comments.
 
 | Block / function | Before | After | Reason |
 |---|---|---|---|
-| DecomNet reconstruction projection | 4 channels | 6 channels | 3 reflectance + 3 illumination |
-| DecomNet illumination slice | 3:4 | 3:6 | Retain native RGB illumination |
-| RelightNet output convolution | 1 channel | 3 channels | Predict color-specific relighting |
-| lowlight_enhance init, low illumination | concatenate scalar x3 | I_low | Already RGB |
-| lowlight_enhance init, normal illumination | concatenate scalar x3 | I_high | Already RGB |
-| lowlight_enhance init, relit illumination | concatenate scalar x3 | I_delta | Already RGB |
-| gradient | conv2d single-channel kernel | tiled kernel + depthwise_conv2d | Original spatial gradient per RGB channel |
+| [DecomNet reconstruction projection](model.py#L23) | 4 channels | 6 channels | 3 reflectance + 3 illumination |
+| [DecomNet illumination slice](model.py#L31) | 3:4 | 3:6 | Retain native RGB illumination |
+| [RelightNet output convolution](model.py#L59) | 1 channel | 3 channels | Predict color-specific relighting |
+| [lowlight_enhance init, low illumination](model.py#L81) | concatenate scalar x3 | I_low | Already RGB |
+| [lowlight_enhance init, normal illumination](model.py#L87) | concatenate scalar x3 | I_high | Already RGB |
+| [lowlight_enhance init, relit illumination](model.py#L93) | concatenate scalar x3 | I_delta | Already RGB |
+| [gradient](model.py#L144) | conv2d single-channel kernel | tiled kernel + depthwise_conv2d | Original spatial gradient per RGB channel |
 
-`workflow.py`: upstream authentication (lines 9–23), seven controlled transformations (24–46), original graph construction (47–56), training and native losses (94–138), inference and matched test (155–192), comparison (204–280). No change to source bytes, training/test split, original loss coefficients, optimizer, or checkpoint format. The annotated model is equivalent in Python AST to the seven actual transformations, not a different architecture. The original unmodified upstream source is a reference; the executable workflow uses the verified source and the exact selected channel transformation.
+## Standalone operation
 
-## Validation and operation
-`RETINEX_UPSTREAM_SOURCE="$PWD/upstream_model.py" python -m unittest test_workflow` from this directory. Colab downloads the pinned workflow from this folder, verifies SHA-256, and uses the same historical model/output paths. Prior checkpoints are reused only when their provenance agrees. No new training is performed by reorganizing the source.
+Only this directory, the dataset and a Python environment are required. The graph is imported directly from `model.py`; there is no external model source download. `utils.py` is the unchanged original RetinexNet utility file. `evaluate.py` is the project's pinned evaluator (c7cdef4a1ab0e470a675980b31d868dcb7a24aa6; SHA-256 9b96a4c00db7519d968179529e7427c34b3f90a9d250e0ddd5920d54b628c023). The only additional technical change to `model.py` is the TensorFlow compat.v1 import. `standalone_train.py` and `standalone_test.py` provide local entry points without changing architecture or training losses. The prior pinned Colab workflow and checkpoints are retained.
 
-## Independent Colab interface (5.1.1)
-The RetinexNet-3C panel uses the same 100+100 epoch, batch 16, crop 96 and author learning-rate schedule as the original RetinexNet. `colab_train.py`, `colab_ui.py` and `colab_test.py` are independently launchable, with the original-model UI at revision 4a6c48def0338c1d297a3fb5038972682bb1cadb as their control/layout reference. Only the channel count, model identity, path and preservation of RGB illumination differ. Checkpoints: `models/RetinexNet-3C/<dataset>/checkpoints/{Decom,Relight,Resume}`. Test: `Result/RetinexNet-3C/<dataset>/`; cross-dataset results separately. Resume, explicit overwrite, optional backups and independent paired/unpaired metric selection are supported. Original RetinexNet weights remain separate.
+Dataset: matching `Train/Low`, `Train/Normal`, `Test/Low`, `Test/Normal` directories. Defaults: 100+100 epochs, batch 16, crop 96, seed 42, Adam initial LR 0.001 (0.0001 after epoch 20 in each stage). An existing completed 3C checkpoint can also be used for independent testing. For unpaired testing omit `--paired`; PSNR/SSIM/LPIPS are not computed. Standard perceptual metric packages may download their trained metric weights on first use; these are not RetinexNet-3C source code.
+
+```bash
+python -m pip install -r requirements-metrics.txt
+python standalone_train.py --dataset /path/RetinexNet-Dataset --model-root ./models
+python standalone_test.py --dataset /path/RetinexNet-Dataset --weights ./models/RetinexNet-3C --output ./results/RetinexNet-Dataset --paired --metrics psnr ssim lpips niqe brisque pi loe reflectance-noise illumination-noise relit-noise enhanced-noise performance visual
+```
 
 <!-- TRAINING-LOSS-STANDARD -->
 ## Training losses and optimization
@@ -36,14 +35,14 @@ The first seven terms train DecomNet; the last two train RelightNet. 3C preserve
 
 | Loss / function | Weight | Purpose | Source |
 |---|---:|---|---|
-| recon_loss_low | 1.0 | Reconstructs the low-light image as R × L. | [`model.py`:76](../RetinexNet/model.py#L76) |
-| recon_loss_high | 1.0 | Reconstructs the normal-light image. | [`model.py`:77](../RetinexNet/model.py#L77) |
-| recon_loss_mutal_low | 0.001 | Cross-reconstructs low light with normal reflectance. | [`model.py`:78](../RetinexNet/model.py#L78) |
-| recon_loss_mutal_high | 0.001 | Cross-reconstructs normal light with low reflectance. | [`model.py`:79](../RetinexNet/model.py#L79) |
-| equal_R_loss | 0.01 | Encourages matching reflectance of the same scene. | [`model.py`:80](../RetinexNet/model.py#L80) |
-| Ismooth_loss_low | 0.1 | Edge-aware low-light illumination smoothness. | [`model.py`:83](../RetinexNet/model.py#L83) |
-| Ismooth_loss_high | 0.1 | Edge-aware normal-light illumination smoothness. | [`model.py`:84](../RetinexNet/model.py#L84) |
-| relight_loss | 1.0 | Matches enhanced RGB to the normal-light target. | [`model.py`:81](../RetinexNet/model.py#L81) |
-| Ismooth_loss_delta | 3.0 | Edge-aware regularization of relit illumination. | [`model.py`:85](../RetinexNet/model.py#L85) |
+| recon_loss_low | 1.0 | Reconstructs the low-light image as R × L. | [model.py](model.py) |
+| recon_loss_high | 1.0 | Reconstructs the normal-light image. | [model.py](model.py) |
+| recon_loss_mutal_low | 0.001 | Cross-reconstructs low light with normal reflectance. | [model.py](model.py) |
+| recon_loss_mutal_high | 0.001 | Cross-reconstructs normal light with low reflectance. | [model.py](model.py) |
+| equal_R_loss | 0.01 | Encourages matching reflectance of the same scene. | [model.py](model.py) |
+| Ismooth_loss_low | 0.1 | Edge-aware low-light illumination smoothness. | [model.py](model.py) |
+| Ismooth_loss_high | 0.1 | Edge-aware normal-light illumination smoothness. | [model.py](model.py) |
+| relight_loss | 1.0 | Matches enhanced RGB to the normal-light target. | [model.py](model.py) |
+| Ismooth_loss_delta | 3.0 | Edge-aware regularization of relit illumination. | [model.py](model.py) |
 
-Total losses: [`model.py`:87](../RetinexNet/model.py#L87).
+Total losses: [model.py](model.py).
