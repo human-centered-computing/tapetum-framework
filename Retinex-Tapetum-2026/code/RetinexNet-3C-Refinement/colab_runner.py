@@ -14,6 +14,8 @@ RAW='https://raw.githubusercontent.com/human-centered-computing/tapetum-framewor
 ROOT=Path('/content/Retinex-Tapetum-2026')
 DRIVE=Path('/content/drive/MyDrive/Retinex-Tapetum-2026')
 MODEL='RetinexNet-3C-Refinement'
+BASE_MODEL='RetinexNet-3C'
+FROZEN_CHANNELS=3
 FULL=('psnr','ssim','lpips')
 BLIND=('niqe','brisque','pi','loe')
 NOISE=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise')
@@ -34,12 +36,35 @@ def verified(path,rev,source,digest):
         path.write_bytes(data)
     if sha(path)!=digest:raise ValueError('Existing source differs: '+str(path))
     return path
+def adapt_workflow_1c(source):
+    """Strict two-point adaptation of verified historical 3C workflow."""
+    replacements={
+        "proto['channels']!=3":"proto['channels']!=1",
+        "full.graph_model(full.upstream(upstream).read_bytes(),3,seed,tf)":"full.graph_model(full.upstream(upstream).read_bytes(),1,seed,tf)",
+        "Frozen full 3C checkpoint or Train provenance mismatch":"Frozen original RetinexNet checkpoint or Train provenance mismatch",
+        "Invalid frozen native 3C outputs":"Invalid frozen native RetinexNet outputs",
+        "restoring frozen 3C":"restoring frozen RetinexNet",
+    }
+    for old,new in replacements.items():
+        if source.count(old)!=1:raise ValueError('Unexpected verified workflow: '+old)
+        source=source.replace(old,new)
+    compile(source,'wiener_workflow_1c.py','exec')
+    return source
+
 def prepare(root=ROOT):
     runtime=root/'pinned-refinement'/PIN[:12]/'source'
     for remote,(rel,digest) in FILES.items():
         verified(runtime/rel,PIN,remote,digest)
         print('Verified:',remote,flush=True)
-    return runtime/'Tests/5-RetinexNet-3C-Detail/wiener_workflow.py',runtime/'Tests/6-RetinexNet-Full/upstream/model.py'
+    workflow=runtime/'Tests/5-RetinexNet-3C-Detail/wiener_workflow.py'
+    if FROZEN_CHANNELS==1:
+        derived=workflow.with_name('wiener_workflow_1c.py')
+        payload=adapt_workflow_1c(workflow.read_text()).encode()
+        if derived.exists() and derived.read_bytes()!=payload:raise ValueError('Derived 1C workflow differs; preserve existing files')
+        if not derived.exists():derived.write_bytes(payload)
+        workflow=derived
+    elif FROZEN_CHANNELS!=3:raise ValueError('Unsupported frozen channels')
+    return workflow,runtime/'Tests/6-RetinexNet-Full/upstream/model.py'
 def module(name,path):
     sys.path.insert(0,str(path.parent))
     spec=importlib.util.spec_from_file_location(name,path);obj=importlib.util.module_from_spec(spec);spec.loader.exec_module(obj);return obj
@@ -52,7 +77,7 @@ def result_path(base,test,train):
     root=Path(base)/'results'/MODEL
     if train==test:return root.joinpath(*parts(test))
     return root.joinpath('Cross-Dataset',*parts(test),'trained-on-'+ '-'.join(parts(train)))
-def frozen_path(base,dataset):return Path(base).joinpath('models','RetinexNet-3C',*parts(dataset),'checkpoints')
+def frozen_path(base,dataset):return Path(base).joinpath('models',BASE_MODEL,*parts(dataset),'checkpoints')
 def stamp():return datetime.now().strftime('%Y%m%d-%H%M%S-%f')
 def promote(stage,dest,backup):
     if not (stage/'complete.json').is_file():raise ValueError('Incomplete stage; old record preserved')
@@ -77,7 +102,7 @@ def selected_metrics(metrics,paired):
     return tuple(k for k in metrics if paired or k not in FULL)
 def train(dataset,frozen,output,settings,resume=True,overwrite=False,backup=True):
     workflow,upstream=prepare()
-    if not (frozen/'complete.json').is_file():raise FileNotFoundError('Complete Retinex-3C training required: '+str(frozen))
+    if not (frozen/'complete.json').is_file():raise FileNotFoundError('Complete frozen baseline training required: '+str(frozen))
     if output.exists() and not overwrite and (output/'complete.json').is_file():
         raise FileExistsError('Completed checkpoint preserved; choose overwrite to retrain')
     if output.exists() and not overwrite and not resume:raise FileExistsError('Resume or overwrite required')
@@ -148,6 +173,14 @@ def test(dataset,frozen,weights,dest,paired,metrics):
                 if not np.isfinite(z).all():raise ValueError('Nonfinite inference')
                 target=dest/'Images'/key;target.mkdir(parents=True)
                 values={'Input':x,'Reflectance':r[0],'Illumination':l[0],'RelitIllumination':native['relit'][0],'Base':b[0],'Enhanced':z,'Residual':w.as_array(delta)[0]}
+                # The original author repeats L and delta across RGB for reconstruction.
+                # Export authentic 1-channel maps (the repeated representation is only auxiliary).
+                if FROZEN_CHANNELS==1:
+                    for name in ('Illumination','RelitIllumination'):
+                        v=values[name]
+                        if v.shape[-1]!=3 or not np.allclose(v,v[...,:1],rtol=0,atol=1e-7):
+                            raise ValueError('Expected repeated native one-channel illumination: '+name)
+                        values[name]=v[...,:1]
                 if y is not None:values['Normal']=y
                 for name,v in values.items():w.save_map(target,name,v,name=='Residual')
                 scores=engine.score(ev.rgb(target/'Enhanced.png'),ev.rgb(target/'Input.png'),ev.rgb(target/'Normal.png') if q else None)

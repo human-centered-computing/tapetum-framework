@@ -9,7 +9,7 @@ import json
 import math
 from pathlib import Path
 
-MODELS=('RetinexNet','RetinexNet-3C','RetinexNet-3C-Refinement')
+MODELS=('RetinexNet','RetinexNet-3C','RetinexNet-3C-Refinement','RetinexNet-Refinement')
 
 def result_path(root, model, dataset, training=None):
     if model not in MODELS:
@@ -76,6 +76,7 @@ EXPORTS={
     'RetinexNet':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Enhanced'},
     'RetinexNet-3C':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Enhanced'},
     'RetinexNet-3C-Refinement':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Base','Refined':'Enhanced'},
+    'RetinexNet-Refinement':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Base','Refined':'Enhanced'},
 }
 STAGES=('reflectance','illumination','enhancement','refinement')
 
@@ -141,7 +142,7 @@ def show():
     blind=['LIME','DICM','MEF','NPE','VV']
     train=W.Dropdown(options=paired,value=paired[0],description='Training dataset',layout=W.Layout(width='95%'))
     test=W.Dropdown(options=paired+blind,value=paired[0],description='Test dataset',layout=W.Layout(width='95%'))
-    models={m:W.Checkbox(value=True,description=m,indent=False) for m in MODELS}
+    models={m:W.Checkbox(value=m!='RetinexNet-Refinement',description=m,indent=False) for m in MODELS}
     full=('psnr','ssim','lpips'); no_ref=('niqe','brisque','pi','loe')
     other=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise','parameters','inference_ms','FPS')
     checks={m:W.Checkbox(value=True,description=m,indent=False) for m in full+no_ref+other}
@@ -192,7 +193,7 @@ def show():
                 tmp.replace(out);print('Karşılaştırma kaydedildi:',out)
             except Exception as exc:print('Karşılaştırma durdu:',exc)
     run.on_click(action)
-    display(W.VBox([W.HTML('<h3>RetinexNet, RetinexNet-3C ve Refinement — Karşılaştırma</h3>'),train,test,W.VBox(list(models.values())),W.HTML('<b>Referanslı</b>'),W.HBox([checks[k] for k in full]),W.HTML('<b>Referanssız</b>'),W.HBox([checks[k] for k in no_ref]),W.HTML('<b>Gürültü ve performans</b>'),W.VBox([checks[k] for k in other]),visual,W.HBox([overwrite,backup,save]),run,log]))
+    display(W.VBox([W.HTML('<h3>RetinexNet ve Refinement modelleri — Karşılaştırma</h3>'),train,test,W.VBox(list(models.values())),W.HTML('<b>Referanslı</b>'),W.HBox([checks[k] for k in full]),W.HTML('<b>Referanssız</b>'),W.HBox([checks[k] for k in no_ref]),W.HTML('<b>Gürültü ve performans</b>'),W.VBox([checks[k] for k in other]),visual,W.HBox([overwrite,backup,save]),run,log]))
 # END — Changed by Murat Delen
 
 def main():
