@@ -59,10 +59,10 @@
   "_baseline/colab_41.py": "b56e81d6dad7d552128142a674161f2acf051a32863b78f91718ca43f74d68ec",
   "_baseline/colab_test.py": "801638c52b7ac46c2635845c616977b217351da5a22bb4789a405d6847c4eab3",
   "_baseline/colab_ui.py": "78ab8ed2771ccc8fefef19a686676eaf0278cbb367fc0a621850637619f91fac",
-  "compare_retinex.py": "7f1c556f276c93ee4e102bdd6047d054a07806c9182e23008e8c187335c4babc",
+  "compare_retinex.py": "82e1057a3872e2bd7161521f2700a3db390242962bf0e6bc03065241a2a907c2",
   "output_paths.py": "c8f166a3d19bef938ad7740521c6d467a7611bd1883569b56b114dc4224b727f",
   "project_standards.py": "56f22e18e46607e98bdda07260372c6098a22e2cfa778736a8f104ad3d3c731b",
-  "test_compare_retinex.py": "d626b85ecb263ca007ffeeec4ee2220140f70c6e20ca3c3792f30e49f641abe0",
+  "test_compare_retinex.py": "fc90befd9f1dc298cf68abcf8dd998b4f3e0a233583b22e5fee5d8765c28727a",
   "test_output_paths.py": "151aada367b8a5e6a88c4b902db2e5b0e9b18cb0eaeecf10a8f40b3d88a69fc4",
   "test_project_standards.py": "f6bada744da0fb8302c106db520d8cc6f98fe3b619419abf79d1fba3a6331bcb"
 }

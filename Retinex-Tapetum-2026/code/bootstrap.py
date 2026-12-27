@@ -17,6 +17,13 @@ def load(revision,manifest_sha,root='/content/Retinex-Tapetum-2026'):
     files=json.loads(data)
     for folder in ('application','code','colab','datasets','models','tests','results','archive'):
         (Path(root)/folder).mkdir(parents=True,exist_ok=True)
+    # Fixed development standard, intentionally separate from editable defaults.
+    standard=Path(root)/'application'/'comparison_standard.json'
+    standard_sha='d82419985c6bed6b0e3da9f5d7dd21a28031604719b4b2e98edd2eda6079a0ba'
+    if not standard.is_file() or hashlib.sha256(standard.read_bytes()).hexdigest()!=standard_sha:
+        with urllib.request.urlopen(REPO+revision+'/Retinex-Tapetum-2026/application/comparison_standard.json',timeout=60) as stream:payload=stream.read()
+        if hashlib.sha256(payload).hexdigest()!=standard_sha:raise ValueError('Comparison standard SHA mismatch')
+        tmp=standard.with_suffix('.json.partial');tmp.write_bytes(payload);tmp.replace(standard)
     dest=Path(root)/'code'
     for name,digest in files.items():
         rel=Path(name)

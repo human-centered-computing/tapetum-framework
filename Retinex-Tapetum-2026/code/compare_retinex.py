@@ -11,7 +11,7 @@ from pathlib import Path
 
 MODELS=('RetinexNet','RetinexNet-3C','RetinexNet-3C-Refinement')
 
-def read_result(root, model, dataset, training=None):
+def result_path(root, model, dataset, training=None):
     if model not in MODELS:
         raise ValueError('Unknown model: '+model)
     parts=dataset.split(' / ')
@@ -23,6 +23,10 @@ def read_result(root, model, dataset, training=None):
         if any(p in ('','.','..') or '/' in p or chr(92) in p for p in train_parts):raise ValueError('Invalid training dataset')
         path=base.joinpath('Cross-Dataset',*parts,'trained-on-'+'-'.join(train_parts))
     else:path=base.joinpath(*parts)
+    return path
+
+def read_result(root, model, dataset, training=None):
+    path=result_path(root,model,dataset,training)
     protocol=json.loads((path/'protocol.json').read_text())
     complete=json.loads((path/'complete.json').read_text())
     receipts={r['image']:(r['low_sha256'],r.get('normal_sha256')) for r in protocol['test']}
@@ -65,6 +69,66 @@ def compare(root, dataset, models=MODELS, selected=None, training=None):
         raise ValueError('No common finite measured metrics')
     return [{'model':m,'images':len(ids),**{k:float(r[3][k]) for k in metrics}} for m,r in zip(models,results)]
 
+# The fixed standard defines logical stages; existing exporters use different
+# filenames for the pre-refinement result. Never label a final image as both.
+STANDARD_PATH=Path(__file__).resolve().parents[1]/'application'/'comparison_standard.json'
+EXPORTS={
+    'RetinexNet':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Enhanced'},
+    'RetinexNet-3C':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Enhanced'},
+    'RetinexNet-3C-Refinement':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Base','Refined':'Enhanced'},
+}
+STAGES=('reflectance','illumination','enhancement','refinement')
+
+def selected_images(model, standard_path=STANDARD_PATH):
+    doc=json.loads(Path(standard_path).read_text())
+    if doc.get('schema_version')!=1:raise ValueError('Unknown comparison standard')
+    if model not in doc['models']:raise ValueError('Unknown standard model '+model)
+    spec=doc['models'][model]
+    def leaves(node):
+        for key,value in node.items():
+            if isinstance(value,dict):yield from leaves(value)
+            elif value is True:yield key
+            elif value is not False:raise ValueError('Invalid comparison flag '+key)
+    return tuple((stage,name) for stage in STAGES for name in leaves(spec[stage]))
+
+def visual_comparison(root, dataset, models, dest, training=None, standard_path=STANDARD_PATH):
+    """Save a stage-by-model montage for every exact matched test identity."""
+    from PIL import Image,ImageDraw,ImageOps
+    if len(models)<2 or len(set(models))!=len(models):raise ValueError('Select at least two models')
+    records=[read_result(root,m,dataset,training) for m in models]
+    ids=records[0][2]
+    if any(r[2]!=ids for r in records):raise ValueError('Test fingerprints differ')
+    enabled={m:set(selected_images(m,standard_path)) for m in models}
+    paths={m:result_path(root,m,dataset,training) for m in models}
+    for m in models:
+        if m not in EXPORTS:raise ValueError('Visual exporter not yet standardized: '+m)
+    stages=list(dict.fromkeys((st,name) for st in STAGES for m in models for s,name in selected_images(m,standard_path) if s==st))
+    if not stages:raise ValueError('No comparison images enabled')
+    dest=Path(dest);dest.mkdir(parents=True,exist_ok=False)
+    width,height,label=360,240,26
+    outputs=[]
+    for index,key in enumerate(sorted(ids)):
+        if Path(key).name!=key or key in ('','.','..'):raise ValueError('Invalid image identity')
+        canvas=Image.new('RGB',(width*len(models),label+(height+label)*len(stages)),(20,20,20))
+        draw=ImageDraw.Draw(canvas)
+        for col,m in enumerate(models):draw.text((col*width+6,5),m,fill='white')
+        for row,(stage,name) in enumerate(stages):
+            y=label+row*(height+label)
+            for col,m in enumerate(models):
+                x=col*width
+                draw.text((x+6,y+4),stage+': '+name,fill='white')
+                if (stage,name) not in enabled[m]:
+                    draw.text((x+6,y+45),'N/A',fill='gray');continue
+                if name not in EXPORTS[m]:raise ValueError('Unmapped supported output: '+m+'/'+name)
+                source=paths[m]/'Images'/key/(EXPORTS[m][name]+'.png')
+                if not source.is_file():raise FileNotFoundError('Missing expected output: '+str(source))
+                with Image.open(source) as im:
+                    image=ImageOps.contain(im.convert('RGB'),(width,height))
+                    canvas.paste(image,(x+(width-image.width)//2,y+label+(height-image.height)//2))
+        target=dest/f'{index+1:04d}-{key}.png';canvas.save(target);outputs.append(target)
+    return outputs
+
+
 # START — Changed by Murat Delen
 # Title: Selectable comparison dashboard
 # Description: Match the independent evaluation panels; only available common metrics are compared.
@@ -82,6 +146,7 @@ def show():
     other=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise','parameters','inference_ms','FPS')
     checks={m:W.Checkbox(value=True,description=m,indent=False) for m in full+no_ref+other}
     save=W.Checkbox(value=True,description='Drive’a kaydet');overwrite=W.Checkbox(value=False,description='Üzerine yaz');backup=W.Checkbox(value=True,description='Eskisini yedekle')
+    visual=W.Checkbox(value=True,description='Görsel karşılaştırma (kod standardı)',indent=False)
     run=W.Button(description='Karşılaştır',button_style='info');log=W.Output()
     def update(change=None):
         for k in full:
@@ -110,13 +175,24 @@ def show():
                 if out.exists():
                     if not overwrite.value:raise FileExistsError('Existing comparison preserved: '+str(out))
                     if backup.value:shutil.copy2(out,out.with_name('comparison-backup-'+datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.csv'))
+                if visual.value:
+                    visual_dest=dest/'Visuals'/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+                    import tempfile
+                    # Stage all montages before promoting them as one complete run.
+                    with tempfile.TemporaryDirectory(dir=dest) as temp:
+                        staged=Path(temp)/'Visuals'
+                        files=visual_comparison(root,test.value,selected,staged,train.value)
+                        visual_dest.parent.mkdir(exist_ok=True);staged.rename(visual_dest)
+                    from IPython.display import Image as DisplayImage
+                    display(DisplayImage(filename=str(visual_dest/files[0].name)))
+                    print('Görsel karşılaştırma:',visual_dest,'images:',len(files))
                 tmp=out.with_suffix('.partial')
                 with tmp.open('w',newline='') as f:
                     writer=csv.DictWriter(f,fieldnames=list(rows[0]));writer.writeheader();writer.writerows(rows)
                 tmp.replace(out);print('Karşılaştırma kaydedildi:',out)
             except Exception as exc:print('Karşılaştırma durdu:',exc)
     run.on_click(action)
-    display(W.VBox([W.HTML('<h3>RetinexNet, RetinexNet-3C ve Refinement — Karşılaştırma</h3>'),train,test,W.VBox(list(models.values())),W.HTML('<b>Referanslı</b>'),W.HBox([checks[k] for k in full]),W.HTML('<b>Referanssız</b>'),W.HBox([checks[k] for k in no_ref]),W.HTML('<b>Gürültü ve performans</b>'),W.VBox([checks[k] for k in other]),W.HBox([overwrite,backup,save]),run,log]))
+    display(W.VBox([W.HTML('<h3>RetinexNet, RetinexNet-3C ve Refinement — Karşılaştırma</h3>'),train,test,W.VBox(list(models.values())),W.HTML('<b>Referanslı</b>'),W.HBox([checks[k] for k in full]),W.HTML('<b>Referanssız</b>'),W.HBox([checks[k] for k in no_ref]),W.HTML('<b>Gürültü ve performans</b>'),W.VBox([checks[k] for k in other]),visual,W.HBox([overwrite,backup,save]),run,log]))
 # END — Changed by Murat Delen
 
 def main():
