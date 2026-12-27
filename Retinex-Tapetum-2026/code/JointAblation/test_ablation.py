@@ -30,14 +30,18 @@ class TestAblation(unittest.TestCase):
                     self.assertTrue(any(g.abs().sum()>0 for g in gradients),name)
                 rgb,spatial,refinement,relight=SWITCHES[variant]
                 if not refinement:self.assertTrue(torch.equal(out['raw_enhanced'],out['base_enhanced']))
-                if not relight:self.assertTrue((out['illumination_t']>=out['illumination_low']).all())
+                if not relight:
+                    self.assertTrue((out['illumination_t']>=out['illumination_low']).all())
+                    self.assertTrue((out['illumination_t']<=1+1e-7).all())
+                if rgb and not spatial:
+                    torch.testing.assert_close(out['illumination_t'],(out['illumination_low']+out['tapetum_attention']).clamp(0,1))
                 if not any((rgb,spatial,relight)):self.assertTrue(torch.equal(out['illumination_t'],out['illumination_low']))
 
     def test_combined_is_exact_full_reference_before_refinement(self):
         torch.manual_seed(42)
-        full=RetinexTapetum(base=64,lambda_max=1.35)
+        full=RetinexTapetum(base=64)
         torch.manual_seed(42)
-        ab=JointAblation('rgb-spatial',base=64,lambda_max=1.35)
+        ab=JointAblation('rgb-spatial',base=64)
         full.eval();ab.eval()
         with torch.no_grad():
             a,b=full(self.low),ab(self.low)
@@ -46,9 +50,9 @@ class TestAblation(unittest.TestCase):
 
     def test_full_parity(self):
         torch.manual_seed(42)
-        full=RetinexTapetum(base=64,lambda_max=1.35)
+        full=RetinexTapetum(base=64)
         torch.manual_seed(42)
-        ab=JointAblation('rgb-spatial-refinement',base=64,lambda_max=1.35)
+        ab=JointAblation('rgb-spatial-refinement',base=64)
         a,b=full(self.low,self.normal),ab(self.low,self.normal)
         self.assertEqual(set(a),set(b))
         for key in a:
@@ -90,7 +94,7 @@ class TestAblation(unittest.TestCase):
                 torch.testing.assert_close(a[key],b[key],rtol=0,atol=0)
             self.assertEqual(sum(p.numel() for p in on.parameters()),sum(p.numel() for p in off.parameters()))
             if SWITCHES[variant][1]:
-                torch.testing.assert_close(a['lambda_map'],b['lambda_map']*a['dark_prior'],rtol=0,atol=0)
+                torch.testing.assert_close(a['lambda_map'],b['lambda_map']*(1-a['illumination_low']),rtol=0,atol=0)
                 if SWITCHES[variant][0]:
                     torch.testing.assert_close(a['tapetum_attention'],b['tapetum_attention'],rtol=0,atol=0)
             else:

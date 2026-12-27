@@ -60,17 +60,17 @@ class RelightNet(nn.Module):
 
 
 class JointAblation(nn.Module):
-    ARCHITECTURE='joint-3c-controlled-ablation-v4'
-    def __init__(self,variant,base=64,lambda_max=1.35,high_frequency=True,darkness_gate=True):
+    ARCHITECTURE='joint-3c-controlled-additive-ablation'
+    def __init__(self,variant,base=64,high_frequency=True,darkness_gate=True):
         super().__init__()
-        if variant not in VARIANTS or base!=64 or not lambda_max>0:
-            raise ValueError('Select a valid variant, width 64, and positive lambda_max')
+        if variant not in VARIANTS or base!=64:
+            raise ValueError('Select a valid variant and width 64')
         if type(high_frequency) is not bool or type(darkness_gate) is not bool:raise ValueError("High frequency and darkness gate switches must be boolean")
-        self.variant=variant;self.lambda_max=lambda_max;self.high_frequency=high_frequency;self.darkness_gate=darkness_gate
+        self.variant=variant;self.high_frequency=high_frequency;self.darkness_gate=darkness_gate
         self.rgb,self.spatial,self.refinement,self.relight=SWITCHES[variant]
         self.decom_net=DecomNet()
         if self.rgb:self.tapetum_net=TapetumAttention(7,base)
-        if self.spatial:self.lambda_map_net=LambdaMap(4,base//2,lambda_max)
+        if self.spatial:self.lambda_map_net=LambdaMap(4,base//2)
         if self.relight:self.relight_net=RelightNet(base)
         if self.refinement:self.refine_net=ColorRefinement(13,base//2)
 
@@ -91,10 +91,17 @@ class JointAblation(nn.Module):
         elif self.rgb or self.spatial:
             t=self.tapetum_net(torch.cat((low,l,dark),1)) if self.rgb else torch.ones_like(l)
             if self.spatial:
-                lm=self.lambda_map_net(l,dark) if self.darkness_gate else self.lambda_max*self.lambda_map_net.net(torch.cat((l,dark),1))
+                budget=(1-l).clamp(0,1)
+                h=self.lambda_map_net.net(torch.cat((l,dark),1))
+                lm=h*budget if self.darkness_gate else h.expand_as(l)
+                inc=lm*t
+                out.update(spatial_strength=h,headroom=budget,tapetum_increment=inc)
             else:
-                lm=(self.lambda_max*dark).expand_as(l)
-            lt=l*(1+lm*t)
+                inc=t
+                out['tapetum_increment']=inc
+            lt=l+inc
+            if not self.spatial or not self.darkness_gate:
+                lt=lt.clamp(0,1)
             out.update(dark_prior=dark)
             if self.rgb:out['tapetum_attention']=t;t_slot=t
             if self.spatial:out['lambda_map']=lm;lm_slot=lm

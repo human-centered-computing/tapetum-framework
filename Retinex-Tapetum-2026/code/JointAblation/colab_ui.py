@@ -21,7 +21,7 @@ def selection(rgb,spatial,refinement,gate,hf,relight=False):
 def commands(dataset,weights,result,variant,gate,hf,preview=False):
     common=['--variant',variant,'--dataset',str(dataset),'--device','cuda','--darkness-gate' if gate else '--no-darkness-gate','--high-frequency' if hf else '--no-high-frequency']
     exe=[sys.executable,'-u',str(Path(__file__).with_name('workflow.py'))]
-    train=exe+['train',*common,'--output',str(weights),'--epochs','100','--batch-size','16','--crop','96','--seed','42','--base','64','--lr','0.0001','--lambda-max','1.35','--resume']+(['--png'] if preview else [])
+    train=exe+['train',*common,'--output',str(weights),'--epochs','100','--batch-size','16','--crop','96','--seed','42','--base','64','--lr','0.0001','--resume']+(['--png'] if preview else [])
     test=exe+['test',*common,'--weights',str(weights),'--output',str(result),'--paired','--metrics',*METRICS,'--png']
     return train,test
 
@@ -68,8 +68,8 @@ def show(catalog=None):
             clear_output(wait=True)
             try:
                 v,g,h,tag=selection(rgb.value,spatial.value,ref.value,gate.value,hf.value,relight.value)
-                weights=DRIVE/'models'/'JointAblation'/DATASET/tag/'checkpoints'
-                result=DRIVE/'results'/'JointAblation'/DATASET/tag
+                weights=DRIVE/'models'/'JointAblation-Additive'/DATASET/tag/'checkpoints'
+                result=DRIVE/'results'/'JointAblation-Additive'/DATASET/tag
                 if not Path('/content/drive/MyDrive').is_dir():
                     from google.colab import drive
                     drive.mount('/content/drive')
