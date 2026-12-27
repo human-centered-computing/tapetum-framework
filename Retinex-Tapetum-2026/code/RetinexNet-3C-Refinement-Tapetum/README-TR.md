@@ -67,18 +67,18 @@ Güncel RetinexNet-Dataset ve eğitilmiş dondurulmuş 3C DecomNet kullanılır.
 Özgün native checkpoint kimliğinin bir parçası olan RelightNet ağırlığı
 doğrulanır fakat RelightNet **çalıştırılmaz**. 5.2 refinement ağırlıkları kullanılmaz.
 
-1. **Tapetum:** RGB, Spatial veya ikisi sıfırdan 100 epoch öğrenir.
+1. **Tapetum:** RGB, Spatial ve Both ayrı ayrı yalnız Tapetum olarak sıfırdan 100 epoch öğrenir.
    `T∈[0,1]`, yalnız pozitif güçlendirme `Lt=L*(1+D*strength*T)`, 64 özellik
    kanalı ve önceki kol kayıpları. Ham `R*Lt` üzerinde eğitim, kırpılmış
    görüntüyle test; refinement çalışmaz ve parametreleri sayılmaz.
-2. **Refinement:** en iyi Tapetum checkpoint'i aynen yüklenir; DecomNet ve
+2. **Refinement:** yalnız bu üç deneyden sonra en iyi **Both** Tapetum checkpoint'i aynen yüklenir; DecomNet ve
    Tapetum ağları dondurulur. Sıfırdan 32 genişlikli residual ağ 100 epoch,
    5.2 ile aynı Charbonnier=1 ve SSIM=.35 kaybıyla eğitilir.
    Yedi yardımcı girdi aktiftir: low, reflectance, illumination, Tapetum
    güçlendirilmiş illumination, clean reflectance, clean illumination,
    Wiener structure. Sabit sıra 18 yardımcı RGB + 3 base RGB + 1 HF kanalıdır.
-3. Her aşamanın ortak RGB çıktı metrikleri ayrı değerlendirilir; altı aşamanın
-   kalite tablosu, ayrı parametre tablosu ve kol bazında refinement katkısı
+3. Her aşamanın ortak RGB çıktı metrikleri ayrı değerlendirilir; dört koşunun
+   kalite tablosu, ayrı parametre tablosu ve birleşik modelin refinement katkısı
    üretilir. Baştan sona birlikte eğitilen RetinexTapetum ayrı bir deneydir;
    projenin ortak değerlendirme yöntemiyle kıyaslanır.
 
@@ -90,11 +90,15 @@ Kodda `current.py:predict` ilk aşamada refinement'ı tamamen atlar;
    Eğitilmiş native modelin kökeni RetinexNet'tir.
 
 ```bash
-python current.py --mode rgb --stage both --train --test \
+python current.py --mode rgb --stage tapetum --train --test \
   --dataset DATASET --frozen NATIVE_CHECKPOINTS \
   --cache CACHE --models NEW_MODEL_ROOT --output NEW_RESULT_ROOT
-# Aynısını --mode spatial ve --mode both ile, aynı köklerde çalıştırın.
-python current.py --compare --output NEW_RESULT_ROOT
+# Önce --mode spatial --stage tapetum, sonra --mode both --stage tapetum.
+# Refinement yalnız birleşik Both için:
+python current.py --mode both --stage refinement --train --test \
+  --dataset DATASET --frozen NATIVE_CHECKPOINTS \
+  --cache CACHE --models NEW_MODEL_ROOT --output NEW_RESULT_ROOT
+python compare_primary.py --output NEW_RESULT_ROOT
 ```
 
 Varsayılan: her aşama 100 epoch, Tapetum genişlik 64, refiner genişlik 32,
@@ -102,12 +106,12 @@ crop 96, batch 16, seed 42, Tapetum LR .0001 ve refinement LR .001.
 `--stage tapetum` veya `--stage refinement` yalnız ilgili aşamayı çalıştırır
 (ikincisi uyumlu tamamlanmış Tapetum checkpoint'i ister). Tamamlanmış uyumlu
 sonuç korunur; checkpoint sadece aynı protokolle sürdürülür. Sonuçlar:
-`rgb-tapetum/`, `rgb-refinement/`, `spatial-tapetum/`, `spatial-refinement/`,
-`both-tapetum/`, `both-refinement/`. Her aşama için görüntüler, kalite CSV,
+`rgb-tapetum/`, `spatial-tapetum/`, `both-tapetum/`, `both-refinement/`. Her aşama için görüntüler, kalite CSV,
 parametre sayısı ve kaynak/kayıt doğrulaması saklanır. Karşılaştırmada
 `quality.csv`, `parameters.csv`, `refinement_contribution.csv` ayrıdır.
 Hız/FPS kalite tablosunda bulunmaz; ayrı ölçülür.
-`python -m unittest test_current` ve `python smoke_current.py` aşama ayrımını
+Eski altı-koşulu isteğe bağlı deney için `current.py --compare` ayrı sonuç kökünde kullanılabilir.
+`python -m unittest test_current test_compare_primary` ve `python smoke_current.py` aşama ayrımını
 ve izole sentetik gerçek eğitim/test kayıtlarını doğrular.
 
 ## İsteğe bağlı sabit Wiener tanı deneyi (ana 5.3 deneyi değildir)

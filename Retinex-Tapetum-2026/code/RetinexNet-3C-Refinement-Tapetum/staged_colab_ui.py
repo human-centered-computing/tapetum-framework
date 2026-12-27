@@ -11,7 +11,7 @@ DATASET = 'RetinexNet-Dataset'
 FAMILY = 'RetinexNet-3C-Refinement-Tapetum'
 PROTOCOL = 'Staged-Positive-Fresh-Refinement-v1'
 METRICS = ['psnr','ssim','lpips','niqe','brisque','pi','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','visual']
-LABELS = {'rgb':'RGB dikkat','spatial':'Karanlığa duyarlı uzamsal güçlendirme','both':'RGB dikkat + uzamsal güçlendirme','compare':'Sonuç karşılaştırması'}
+LABELS = {'rgb':'RGB dikkat','spatial':'Karanlığa duyarlı uzamsal güçlendirme','both':'RGB dikkat + uzamsal güçlendirme','refinement':'Birleşik Tapetum + yeni Refinement','compare':'Dört deneyin sonuç karşılaştırması'}
 
 def paths(catalog=None):
     catalog = catalog or {}
@@ -26,7 +26,8 @@ def command(mode, stage, operation, catalog=None):
     dataset, frozen, cache, models, result = paths(catalog)
     cmd = [sys.executable, '-u', str(Path(__file__).with_name('current.py'))]
     if mode == 'compare':
-        return cmd + ['--compare', '--output', str(result)]
+        return [sys.executable,'-u',str(Path(__file__).with_name('compare_primary.py')),'--output',str(result)]
+    mode, stage = ('both','refinement') if mode == 'refinement' else (mode,'tapetum')
     cmd += ['--mode', mode, '--stage', stage, '--test',
             '--dataset', str(dataset), '--frozen', str(frozen), '--cache', str(cache),
             '--models', str(models), '--output', str(result),
@@ -53,14 +54,14 @@ def show(mode, catalog=None):
     from google.colab import output
     output.enable_custom_widget_manager()
     d,f,c,m,r = paths(catalog)
-    stage = W.Dropdown(description='Aşama', options=[('Tapetum + ardından yeni Refinement','both'),('Yalnız Tapetum','tapetum'),('Yalnız yeni Refinement','refinement')],value='both',layout=W.Layout(width='95%'))
+    stage = 'refinement' if mode == 'refinement' else 'tapetum'
     operation = W.Dropdown(description='Çalışma',options=['Result','Test'],value='Result')
     run = W.Button(description='Karşılaştır' if mode=='compare' else 'Başlat',button_style='success')
     log = W.Output()
     status = W.HTML()
     def start(_):
         run.disabled = True
-        stage.disabled = operation.disabled = True
+        operation.disabled = True
         status.value = '<b>İşlem sürüyor…</b>'
         with log:
             clear_output(wait=True)
@@ -80,8 +81,8 @@ def show(mode, catalog=None):
                         raise RuntimeError(f'Karşılaştırma için A100 seçin. Mevcut GPU: {gpu}')
                     dependencies()
                     print('GPU:', gpu, '\nVeri:', d, '\nSabit DecomNet:', f, '\nAğırlıklar:', m, '\nSonuçlar:', r, flush=True)
-                    print('Aşama:',stage.label,'| Epoch: 100 + 100 | Crop: 96 | Batch: 16',flush=True)
-                cmd = command(mode,stage.value,operation.value,catalog)
+                    print('Aşama:',LABELS[mode],'| Epoch: 100 | Crop: 96 | Batch: 16',flush=True)
+                cmd = command(mode,stage,operation.value,catalog)
                 with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1) as p:
                     for line in p.stdout: print(line,end='',flush=True)
                     if p.wait(): raise RuntimeError('İşlem tamamlanamadı. Yukarıdaki hata açıklamasını inceleyin; mevcut sonuçlar korunuyor.')
@@ -92,7 +93,8 @@ def show(mode, catalog=None):
                 print(str(e),flush=True)
             finally:
                 run.disabled=False
-                stage.disabled=operation.disabled=False
+                operation.disabled=False
     run.on_click(start)
-    controls = [] if mode=='compare' else [W.HTML('DecomNet sabit; önce Tapetum sıfırdan eğitilir, sonra Tapetum sabitlenir ve yeni Wiener Refinement eğitilir. Her aşama bağımsız test edilir.'),stage,operation]
+    description = 'DecomNet ve 5.3.3 birleşik Tapetum sabit. Yeni Wiener Refinement sıfırdan eğitilir; yalnızca bu aşama çalışır.' if mode=='refinement' else 'DecomNet sabit; yalnız seçili Tapetum mekanizması sıfırdan eğitilir ve test edilir. Refinement kullanılmaz.'
+    controls = [] if mode=='compare' else [W.HTML(description),operation]
     display(W.VBox([W.HTML(f'<h3>5.3 — {LABELS[mode]}</h3>'),*controls,W.HTML(f'Veri: {DATASET}<br>Sonuç: {r}'),run,status,log]))

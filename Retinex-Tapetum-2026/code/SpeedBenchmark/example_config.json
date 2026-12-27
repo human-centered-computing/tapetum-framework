@@ -1,0 +1,46 @@
+{
+  "RetinexNet": {
+    "weights": "/absolute/path/to/retinexnet/checkpoints"
+  },
+  "RetinexNet-3C": {
+    "weights": "/absolute/path/to/retinexnet-3c/checkpoints"
+  },
+  "RetinexNet-Refinement": {
+    "weights": "/absolute/path/to/retinexnet-refinement/checkpoints",
+    "frozen": "/absolute/path/to/retinexnet/checkpoints"
+  },
+  "RetinexNet-3C-Refinement": {
+    "weights": "/absolute/path/to/retinexnet-3c-refinement/checkpoints",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints"
+  },
+  "RetinexTapetum": {
+    "weights": "/absolute/path/to/retinextapetum/checkpoints"
+  },
+  "RetinexNet-3C-Tapetum-RGB": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/rgb-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints"
+  },
+  "RetinexNet-3C-Tapetum-RGB-Refinement": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/rgb-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints",
+    "refinement": "/absolute/path/to/staged/checkpoints/rgb-refinement__EXACT_ID"
+  },
+  "RetinexNet-3C-Tapetum-Spatial": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/spatial-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints"
+  },
+  "RetinexNet-3C-Tapetum-Spatial-Refinement": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/spatial-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints",
+    "refinement": "/absolute/path/to/staged/checkpoints/spatial-refinement__EXACT_ID"
+  },
+  "RetinexNet-3C-Tapetum-Both": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/both-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints"
+  },
+  "RetinexNet-3C-Tapetum-Both-Refinement": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/both-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints",
+    "refinement": "/absolute/path/to/staged/checkpoints/both-refinement__EXACT_ID"
+  }
+}

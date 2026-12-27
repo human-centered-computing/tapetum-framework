@@ -67,19 +67,19 @@ This protocol uses the current RetinexNet-Dataset and frozen pretrained 3C Decom
 The RelightNet checkpoint is verified as part of the original native checkpoint
 identity, but RelightNet is **not executed**. No 5.2 refinement weights enter the experiment.
 
-1. **Tapetum:** fresh RGB, Spatial or both learned branches, 100 epochs.
+1. **Tapetum:** three independent RGB, Spatial, and Both Tapetum-only variants, 100 epochs each.
    `T∈[0,1]`, positive-only `Lt=L*(1+D*strength*T)`, 64 feature channels,
    unchanged branch losses. Train on the raw reconstruction; evaluate the clipped
    output `R*Lt`. No refinement computation or refinement parameters are used.
-2. **Refinement:** restore that exact best Tapetum checkpoint, freeze the two
+2. **Refinement:** only after those three variants finish, restore the exact best **Both** Tapetum checkpoint, freeze the two
    branches and native DecomNet. Train a **fresh** 32-width residual head for 100
    epochs with the original 5.2 Charbonnier=1 and SSIM=.35 objective. All seven
    auxiliary options are active: low, reflectance, illumination, Tapetum relit
    illumination, clean reflectance, clean illumination, Wiener structure. The
    fixed ordering is 18 auxiliary RGB channels + 3 base RGB + 1 HF channel.
 3. Evaluate each stage separately with the current common RGB export metrics.
-   Use the six-stage quality table, separate parameter table and per-arm
-   refinement contribution. Compare this staged experiment against the separately
+   Use the four-case quality table, separate parameter table and
+   combined-model refinement contribution. Compare this staged experiment against the separately
    trained joint RetinexTapetum through the project's common evaluation.
 
 Scientific changes by file: `current.py:predict` bypasses refinement entirely at
@@ -90,11 +90,15 @@ unchanged Wiener guide are imported from `current_fixed.py:make_positive` and
 the verified source bundle. Pretrained native model source is RetinexNet.
 
 ```bash
-python current.py --mode rgb --stage both --train --test \
+python current.py --mode rgb --stage tapetum --train --test \
   --dataset DATASET --frozen NATIVE_CHECKPOINTS \
   --cache CACHE --models NEW_MODEL_ROOT --output NEW_RESULT_ROOT
-# Repeat for --mode spatial and --mode both, with the same roots.
-python current.py --compare --output NEW_RESULT_ROOT
+# Repeat with --mode spatial --stage tapetum, then --mode both --stage tapetum.
+# Only the combined Tapetum branch receives refinement:
+python current.py --mode both --stage refinement --train --test \
+  --dataset DATASET --frozen NATIVE_CHECKPOINTS \
+  --cache CACHE --models NEW_MODEL_ROOT --output NEW_RESULT_ROOT
+python compare_primary.py --output NEW_RESULT_ROOT
 ```
 
 Default: 100 epochs each stage, feature width 64, refiner width 32, crop 96,
@@ -102,12 +106,12 @@ batch 16, seed 42, Tapetum LR .0001 and refinement LR .001. Explicit
 `--stage tapetum` or `--stage refinement` runs just one stage (second requires
 matching completed stage-one weights). Checkpoints resume only under an exact
 protocol; a completed matching output is preserved. Results:
-`rgb-tapetum/`, `rgb-refinement/`, `spatial-tapetum/`, `spatial-refinement/`,
-`both-tapetum/`, `both-refinement/`. Each has image outputs, CSV quality
+`rgb-tapetum/`, `spatial-tapetum/`, `both-tapetum/`, `both-refinement/`. Each has image outputs, CSV quality
 summary, parameter count, and provenance receipts. Comparison writes
 `quality.csv`, `parameters.csv`, `refinement_contribution.csv` separately.
 Speed/FPS is excluded from this quality experiment; benchmark independently.
-`python -m unittest test_current` and `python smoke_current.py` exercise
+The optional older six-case diagnostic remains `current.py --compare` and must use a separate results root.
+`python -m unittest test_current test_compare_primary` and `python smoke_current.py` exercise
 the stage separation and isolated synthetic real train/test checkpoints.
 
 ## Optional fixed-Wiener diagnostic (not the primary 5.3 experiment)
