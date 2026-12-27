@@ -37,6 +37,8 @@ def main():
             '--device','cpu','--width',24,'--height',24,'--warmup',2,'--repeats',2)
         with (output/'speed_summary.csv').open() as f:rows=list(csv.DictReader(f))
         assert len(rows)==6 and all(int(r['samples'])==4 and float(r['mean_ms'])>0 for r in rows)
+        assert all(0<int(r['trainable_parameters'])<=int(r['total_parameters']) and
+                   float(r['weight_parameters_mb'])==4*int(r['total_parameters'])/1e6 for r in rows)
         with (output/'speed_per_image.csv').open() as f:assert len(list(csv.DictReader(f)))==24
         print('PASS: six fresh-stage real checkpoint restorations and inference; CPU smoke only')
 if __name__=='__main__':main()

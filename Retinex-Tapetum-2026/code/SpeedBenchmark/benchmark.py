@@ -4,6 +4,7 @@ import csv
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -19,7 +20,21 @@ MODELS = ('RetinexNet', 'RetinexNet-3C', 'RetinexNet-Refinement',
 STAGED = {f'RetinexNet-3C-Tapetum-{mode.upper() if mode=="rgb" else mode.title()}'+
           ('-Refinement' if stage=='refinement' else ''):(mode,stage)
           for mode in ('rgb','spatial','both') for stage in ('tapetum','refinement')}
-SUPPORTED = MODELS + tuple(STAGED)
+JOINT_SWITCHES = {
+    'decom':(False,False,False,False), 'rgb':(True,False,False,False),
+    'spatial':(False,True,False,False), 'rgb-spatial':(True,True,False,False),
+    'refinement':(False,False,True,False), 'rgb-refinement':(True,False,True,False),
+    'spatial-refinement':(False,True,True,False),
+    'rgb-spatial-refinement':(True,True,True,False), 'relight-refinement':(False,False,True,True),
+}
+JOINT = {}
+for variant,(_,spatial,refinement_enabled,_) in JOINT_SWITCHES.items():
+    for gate in ((True,False) if spatial else (True,)):
+        for hf in ((True,False) if refinement_enabled else (True,)):
+            g=('on' if gate else 'off') if spatial else 'na'
+            h=('on' if hf else 'off') if refinement_enabled else 'na'
+            JOINT[f'JointAblation/{variant}--darkgate-{g}--hf-{h}']=(variant,gate,hf)
+SUPPORTED = MODELS + tuple(STAGED) + tuple(JOINT)
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -49,6 +64,19 @@ def verify_device(device, sess=None, torch=None):
                                    text=True).strip()
     require(len(line.splitlines()) == 1 and 'A100' in line, 'Use a dedicated A100 runtime with exactly one physical GPU: ' + line)
     return line
+
+def tf_size(variables):
+    return [(math.prod(v.shape.as_list()),v.dtype.size) for v in variables]
+
+def torch_size(module):
+    return [(p.numel(),p.element_size()) for p in module.parameters()]
+
+def parameters(active,trained):
+    total=sum(n for n,_ in active)
+    trainable=sum(n for n,_ in trained)
+    require(0<=trainable<=total,'Parameter accounting mismatch')
+    return dict(total_parameters=total,trainable_parameters=trainable,
+                weight_parameters_mb=sum(n*b for n,b in active)/1_000_000)
 
 def baseline(name, spec, device):
     import numpy as np
@@ -96,7 +124,8 @@ def baseline(name, spec, device):
             saver.restore(sess,prefix)
             for f in sorted(Path(prefix).parent.glob(Path(prefix).name+'.*')):
                 hashes[phase+'/'+f.name]=digest(f)
-        return run,sess.close,d,hashes,{'tensorflow':tf.__version__}
+        size=tf_size(m.var_Decom)+tf_size(m.var_Relight)
+        return run,sess.close,d,hashes,{'tensorflow':tf.__version__},parameters(size,size)
     except BaseException:
         sess.close()
         raise
@@ -132,7 +161,9 @@ def refinement(name,spec,device):
                 return w.as_array(z)[0]
         hashes={'Refinement/best.pt':done['best_sha'],**{p+'/'+f:h for p,o in ident['files'].items() for f,h in o['hashes'].items()}}
         import tensorflow as tf
-        return run,base.close,d,hashes,{'tensorflow':tf.__version__,'torch':torch.__version__}
+        trained=torch_size(model)
+        size=tf_size(base.m.var_Decom)+tf_size(base.m.var_Relight)+trained
+        return run,base.close,d,hashes,{'tensorflow':tf.__version__,'torch':torch.__version__},parameters(size,trained)
     except BaseException:
         base.close()
         raise
@@ -155,7 +186,8 @@ def tapetum(spec,device):
             z=model(w.tensor(x[None],device))['enhanced']
             if device=='cuda':torch.cuda.synchronize()
             return w.array(z)[0]
-    return run,lambda:None,d,{'best.pt':done['best_sha']},{'torch':torch.__version__}
+    size=torch_size(model)
+    return run,lambda:None,d,{'best.pt':done['best_sha']},{'torch':torch.__version__},parameters(size,size)
 
 def staged(name,spec,device):
     """Restore fresh-stage checkpoints only; execute frozen DecomNet -> Tapetum -> optional fresh refiner."""
@@ -211,10 +243,47 @@ def staged(name,spec,device):
                 if device=='cuda':torch.cuda.synchronize()
                 return w.as_array(out)[0]
         import tensorflow as tf
-        return run,native.close,d,hashes,{'tensorflow':tf.__version__,'torch':torch.__version__}
+        tap_size=[item for child,enabled in zip((model.rgb,model.spatial),s.CASES[mode][:2])
+                  if enabled for item in torch_size(child)]
+        ref_size=torch_size(model.refine) if ref else []
+        active=tf_size(native.m.var_Decom)+tap_size+ref_size
+        return run,native.close,d,hashes,{'tensorflow':tf.__version__,'torch':torch.__version__},parameters(active,ref_size if ref else tap_size)
     except BaseException:
         native.close()
         raise
+
+def joint(name,spec,device):
+    """Exact canonical joint model with checkpoint's applicable nested switches."""
+    import torch
+    root=CODE/'JointAblation'
+    w=load_module('bench_joint_workflow',root/'workflow.py')
+    variant,gate,hf=JOINT[name]
+    require(w.SWITCHES==JOINT_SWITCHES,'Joint variant registry differs from verified source')
+    weights=Path(spec['weights'])
+    done=read(weights/'complete.json');proto=done['protocol']
+    require(proto['architecture']==w.JointAblation.ARCHITECTURE and proto['sources']==w.sources()
+            and digest(weights/'best.pt')==done['best_sha'],'Joint source/checkpoint differs')
+    require(proto['variant']==variant and proto['switches']==dict(zip(('rgb','spatial','refinement','relight'),w.SWITCHES[variant])),
+            'Joint checkpoint variant/switches differ')
+    require(type(proto.get('high_frequency')) is bool and type(proto.get('darkness_gate')) is bool
+            and proto['high_frequency']==hf and proto['darkness_gate']==gate
+            and proto['high_frequency_applicable']==w.SWITCHES[variant][2]
+            and proto['darkness_gate_applicable']==w.SWITCHES[variant][1],
+            'Joint nested switches differ (inactive switches must be canonical)')
+    require(proto['weights']==w.variant_weights(variant),'Joint loss weights differ')
+    state=torch.load(weights/'best.pt',map_location=device,weights_only=True)
+    require(state['protocol']==proto,'Joint stored protocol differs')
+    model=w.JointAblation(variant,base=proto['base'],lambda_max=proto['lambda_max'],
+                          high_frequency=hf,darkness_gate=gate).to(device)
+    model.load_state_dict(state['model'],strict=True);model.eval()
+    d=verify_device(device,torch=torch)
+    def run(x):
+        with torch.no_grad():
+            z=model(w.tensor(x[None],device))['enhanced']
+            if device=='cuda':torch.cuda.synchronize()
+            return w.array(z)[0]
+    size=torch_size(model)
+    return run,lambda:None,d,{'best.pt':done['best_sha']},{'torch':torch.__version__},parameters(size,size)
 
 def images(folder,width,height):
     import numpy as np
@@ -236,13 +305,15 @@ def worker(name,spec,args):
     import numpy as np
     items=images(args.images,args.width,args.height)
     if name in MODELS[:2]:
-        run,close,d,hashes,versions=baseline(name,spec,args.device)
+        run,close,d,hashes,versions,params=baseline(name,spec,args.device)
     elif name in MODELS[2:4]:
-        run,close,d,hashes,versions=refinement(name,spec,args.device)
+        run,close,d,hashes,versions,params=refinement(name,spec,args.device)
     elif name=='RetinexTapetum':
-        run,close,d,hashes,versions=tapetum(spec,args.device)
+        run,close,d,hashes,versions,params=tapetum(spec,args.device)
     elif name in STAGED:
-        run,close,d,hashes,versions=staged(name,spec,args.device)
+        run,close,d,hashes,versions,params=staged(name,spec,args.device)
+    elif name in JOINT:
+        run,close,d,hashes,versions,params=joint(name,spec,args.device)
     else:
         raise ValueError('Unsupported model: '+name)
     try:
@@ -260,7 +331,7 @@ def worker(name,spec,args):
         mean=statistics.mean(timings);med=statistics.median(timings)
         return {'summary':dict(model=name,device=d,width=args.width,height=args.height,batch_size=1,
                                warmups=args.warmup,repeats=args.repeats,images=len(items),samples=len(rows),
-                               mean_ms=mean,median_ms=med,mean_fps=1000/mean,median_fps=1000/med),
+                               mean_ms=mean,median_ms=med,mean_fps=1000/mean,median_fps=1000/med,**params),
                 'rows':rows,'checkpoints':hashes,'versions':versions}
     finally:
         close()
@@ -324,6 +395,7 @@ def main():
     (a.output/'speed_protocol.json').write_text(json.dumps({'purpose':'CPU smoke' if a.device=='cpu' else 'A100 latency/FPS',
         'timing':'RGB float32 host image to clipped host output; necessary preprocess/Wiener/model/transfers included; file IO, resize, metrics, model loading excluded',
         'worker_policy':'One fresh subprocess per model; no training; batch 1',
+        'parameter_convention':'Total = active inference model learned tensors including frozen networks; trainable = parameters updated in corresponding training stage (not eval mode); weight_parameters_mb = logical active parameter tensor bytes / 1e6, excludes buffers/optimizer/file overhead',
         'source_sha256':digest(Path(__file__)),'results':results},indent=2,allow_nan=False))
     print('Saved '+str(a.output),flush=True)
 

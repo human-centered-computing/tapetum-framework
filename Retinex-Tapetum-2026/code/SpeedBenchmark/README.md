@@ -3,6 +3,8 @@
 This is **not** a quality experiment or training panel. It writes only new, independent speed reports. The five canonical models retain their existing verified model sources and completed checkpoints:
 RetinexNet, RetinexNet-3C, RetinexNet-Refinement, RetinexNet-3C-Refinement, RetinexTapetum.
 
+The 20 canonical JointAblation variants are supported using the exact UI tag prefixed with `JointAblation/`: for instance `JointAblation/rgb-spatial-refinement--darkgate-on--hf-off`. Set its explicit weights directory only. Nested darkness-gate and high-frequency values are validated against the checkpoint, with inactive switches canonicalized.
+
 The six current 5.3 variants are separately benchmarked: RGB, Spatial and Both, each as Tapetum-only and fresh Tapetum + Refinement. Staged models require the exact frozen native 3C checkpoint and completed Tapetum checkpoint; the refinement variant additionally requires the specific fresh refinement checkpoint trained with that Tapetum. The original 5.2 refiner and old diagnostic/signed 5.3 checkpoints are explicitly rejected. The adapter uses the verified current staged model, freezes DecomNet and the staged branch networks, invokes only the selected stage, and checks identity and source receipts.
 
 ## Colab
@@ -31,7 +33,7 @@ All models receive the same ordered RGB test images, resized bilinearly to the s
 
 The timer covers full enhancement from preloaded float32 CPU RGB input to float32 CPU enhanced output: input transfers, required preprocessing (including CPU Wiener computation when used), decomposition, relighting/Tapetum, refinement, synchronization and final output transfers. File loading, image resizing, checkpoint loading, output PNG writing and quality computation are outside it. TF uses blocking Session.run; PyTorch CUDA calls are synchronized and output returned to the host. Each model runs in a fresh subprocess to isolate GPU allocations; the device name and UUID are verified across all runs. No concurrent or other workload should run on the GPU while measuring. The A100 check refuses CPU fallback by default; CPU mode exists only for smoke testing.
 
-- `speed_summary.csv`: arithmetic mean and median latency in milliseconds; corresponding FPS = 1000 / latency; device, dimensions, repeats and sample count.
+- `speed_summary.csv`: arithmetic mean and median latency in milliseconds; corresponding FPS = 1000 / latency; device, dimensions, repeats and sample count. Includes exact active inference total parameter count, training-stage trainable count, and logical parameter weight size in decimal MB (no buffers/optimizer/file overhead). Frozen parameters are included in total, but not trainable for that stage; models trained end-to-end use identical total and trainable counts.
 - `speed_per_image.csv`: every timed repetition, with source image identity and SHA256.
 - `speed_protocol.json`: protocol, checkpoint hashes, package versions and raw measurements.
 
@@ -41,4 +43,5 @@ CPU smoke (creates and cleans temporary tiny trained checkpoints; requires Tenso
 ```bash
 python code/SpeedBenchmark/smoke.py
 python code/SpeedBenchmark/smoke_staged.py
+python code/SpeedBenchmark/smoke_joint.py
 ```
