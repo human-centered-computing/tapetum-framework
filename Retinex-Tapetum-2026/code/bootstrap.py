@@ -2,7 +2,7 @@
 # START — Changed by Murat Delen
 # Title: Verified Code directory loader
 # Description: Keep Colab as a launcher; pin and verify every fetched code file.
-import hashlib,json,re,urllib.request
+import hashlib,json,re,urllib.request,importlib,sys
 from pathlib import Path
 from urllib.parse import quote
 
@@ -30,6 +30,19 @@ def load(revision,manifest_sha,root='/content/Retinex-Tapetum-2026'):
             backup=target.with_name(target.name+'.previous-'+hashlib.sha256(target.read_bytes()).hexdigest()[:12])
             if not backup.exists():backup.write_bytes(target.read_bytes())
         tmp=target.with_suffix(target.suffix+'.partial');tmp.write_bytes(payload);tmp.replace(target)
+    # Colab retains imported modules across cells. Refresh changed helpers,
+    # so prior notebook cells cannot leave old routing or standards in memory.
+    importlib.invalidate_caches()
+    for helper in ('output_paths','project_standards'):
+        mod=sys.modules.get(helper)
+        expected_path=dest/(helper+'.py')
+        if mod is None or not expected_path.is_file() or Path(getattr(mod,'__file__','')).resolve()!=expected_path.resolve():continue
+        actual=hashlib.sha256(expected_path.read_bytes()).hexdigest()
+        if getattr(mod,'_verified_source_sha',None)!=actual:
+            callbacks=dict(getattr(mod,'_callbacks',{}))
+            importlib.reload(mod)
+            if helper=='project_standards':mod._callbacks.update(callbacks)
+            mod._verified_source_sha=actual
     print('Verified GitHub Code:',revision,'files:',len(files),flush=True)
     return dest
 # END — Changed by Murat Delen

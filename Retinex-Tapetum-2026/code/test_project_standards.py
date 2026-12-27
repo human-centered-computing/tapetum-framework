@@ -30,6 +30,17 @@ class StandardsTest(unittest.TestCase):
         self.assertEqual(b.value,100)
         s.apply({'epochs':90})
         self.assertEqual((a.value,b.value),(90,90))
+    def test_local_json_preserves_control_metadata_and_boolean_metrics(self):
+        doc=json.loads(self.old[2].read_text())
+        s.PATH.write_text(json.dumps(doc))
+        d=s.current();d['epochs']=99;d['metrics']=['psnr','performance']
+        s.apply(d)
+        stored=json.loads(s.PATH.read_text())
+        self.assertEqual(stored['fields'],doc['fields'])
+        self.assertEqual(stored['defaults']['epochs'],99)
+        self.assertTrue(stored['defaults']['metrics']['psnr'])
+        self.assertFalse(stored['defaults']['metrics']['ssim'])
+        self.assertEqual(s.current()['metrics'],['psnr','performance'])
     def test_schema_rejects_bad_values(self):
         for d in ({'epochs':0},{'seed':-1},{'mode':'wrong'},{'save_to_drive':'yes'},{'metrics':['psnr','psnr']}):
             with self.assertRaises(ValueError):s.apply(d)

@@ -1,5 +1,158 @@
 {
   "schema_version": 1,
+  "fields": {
+    "train_dataset": {
+      "control": "combobox",
+      "value_type": "string",
+      "label": "Eğitim veri seti",
+      "options_from": "paired_datasets"
+    },
+    "test_dataset": {
+      "control": "combobox",
+      "value_type": "string",
+      "label": "Test veri seti",
+      "options_from": "all_datasets"
+    },
+    "epochs": {
+      "control": "textbox",
+      "value_type": "integer",
+      "label": "Epoch (aşama başına)"
+    },
+    "batch": {
+      "control": "textbox",
+      "value_type": "integer",
+      "label": "Batch size"
+    },
+    "crop": {
+      "control": "textbox",
+      "value_type": "integer",
+      "label": "Crop size"
+    },
+    "seed": {
+      "control": "textbox",
+      "value_type": "integer",
+      "label": "Seed"
+    },
+    "mode": {
+      "control": "combobox",
+      "value_type": "string",
+      "label": "Çalışma türü",
+      "options": [
+        "Test",
+        "Result"
+      ]
+    },
+    "save_to_drive": {
+      "control": "checkbox",
+      "value_type": "boolean",
+      "label": "Drive’a kaydet"
+    },
+    "resume": {
+      "control": "checkbox",
+      "value_type": "boolean",
+      "label": "Eğitime devam et"
+    },
+    "overwrite": {
+      "control": "checkbox",
+      "value_type": "boolean",
+      "label": "Üzerine yaz"
+    },
+    "backup": {
+      "control": "checkbox",
+      "value_type": "boolean",
+      "label": "Eskisini yedekle"
+    },
+    "auto_test": {
+      "control": "checkbox",
+      "value_type": "boolean",
+      "label": "Eğitimden sonra test"
+    },
+    "metrics": {
+      "control": "checkbox_group",
+      "value_type": "boolean_map",
+      "label": "Metrikler",
+      "options": [
+        {
+          "key": "psnr",
+          "label": "PSNR",
+          "group": "Referanslı",
+          "requires_reference": true
+        },
+        {
+          "key": "ssim",
+          "label": "SSIM",
+          "group": "Referanslı",
+          "requires_reference": true
+        },
+        {
+          "key": "lpips",
+          "label": "LPIPS",
+          "group": "Referanslı",
+          "requires_reference": true
+        },
+        {
+          "key": "niqe",
+          "label": "NIQE",
+          "group": "Referanssız",
+          "requires_reference": false
+        },
+        {
+          "key": "brisque",
+          "label": "BRISQUE",
+          "group": "Referanssız",
+          "requires_reference": false
+        },
+        {
+          "key": "pi",
+          "label": "PI",
+          "group": "Referanssız",
+          "requires_reference": false
+        },
+        {
+          "key": "loe",
+          "label": "LOE",
+          "group": "Referanssız",
+          "requires_reference": false
+        },
+        {
+          "key": "reflectance-noise",
+          "label": "Yansıma gürültüsü",
+          "group": "Gürültü ve performans",
+          "requires_reference": false
+        },
+        {
+          "key": "illumination-noise",
+          "label": "Aydınlatma gürültüsü",
+          "group": "Gürültü ve performans",
+          "requires_reference": false
+        },
+        {
+          "key": "relit-noise",
+          "label": "İyileştirilmiş aydınlatma gürültüsü",
+          "group": "Gürültü ve performans",
+          "requires_reference": false
+        },
+        {
+          "key": "enhanced-noise",
+          "label": "Son görüntü gürültüsü",
+          "group": "Gürültü ve performans",
+          "requires_reference": false
+        },
+        {
+          "key": "performance",
+          "label": "Performans (parametre, süre, FPS)",
+          "group": "Gürültü ve performans",
+          "requires_reference": false
+        },
+        {
+          "key": "visual",
+          "label": "Görsel karşılaştırma",
+          "group": "Gürültü ve performans",
+          "requires_reference": false
+        }
+      ]
+    }
+  },
   "defaults": {
     "train_dataset": "RetinexNet-Dataset",
     "test_dataset": "RetinexNet-Dataset",
@@ -13,6 +166,20 @@
     "overwrite": false,
     "backup": true,
     "auto_test": false,
-    "metrics": ["psnr", "ssim", "lpips", "niqe", "brisque", "pi", "loe", "reflectance-noise", "illumination-noise", "relit-noise", "enhanced-noise", "performance", "visual"]
+    "metrics": {
+      "psnr": true,
+      "ssim": true,
+      "lpips": true,
+      "niqe": true,
+      "brisque": true,
+      "pi": true,
+      "loe": true,
+      "reflectance-noise": true,
+      "illumination-noise": true,
+      "relit-noise": true,
+      "enhanced-noise": true,
+      "performance": true,
+      "visual": true
+    }
   }
 }
