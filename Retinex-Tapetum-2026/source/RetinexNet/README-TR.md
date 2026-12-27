@@ -4,7 +4,9 @@ Colab 4.1 çalıştırıcısı [Wei ve diğerlerinin](https://github.com/weichen
 
 Changed by Murat Delen: `colab_41.py` elle deney adı yerine sabit model/dataset kayıt yolu, açık üzerine yazma ve tarihli yedekleme seçenekleri, tamamlanan gerçek protokolden hiperparametre kaydı ekler. Yeni çalışma tamamlanmadan mevcut kayıt değiştirilmez. Modelin yazar ağırlıkları ile bizim eğittiğimiz sonuçlar karıştırılmaz. Hiperparametre araması ve aramanın en iyi checkpoint'i ayrı süreçtir; bu çalıştırıcı arama yapmaz.
 
-Modeller: `models/5/RetinexNet/<dataset>/checkpoints/latest/RetinexNet-1C`; kendi sonuçlarımız: `Result/RetinexNet/<dataset>/RetinexNet-1C`.
+Modeller: `models/5/RetinexNet/<dataset>/checkpoints/latest/RetinexNet-1C`; kendi sonuçlarımız: `Result/RetinexNet/<dataset>`.
 
 ## Bağımsız eğitim ve test kontrolleri (4.1)
 `colab_ui.py` eğitim ile testi görsel olarak ayırır. Devam et varsayılan açık, yalnız uyumlu tamamlanmamış checkpoint kullanılabilir; kapatılınca yeni hazırlık klasöründe sıfırdan eğitim yapılır. Üzerine yaz ve yedekle ayrı seçimlerdir. Seed 42 bizim tekrarlanabilirlik seçimimizdir, makale/yazar kodu ayarı değildir. `colab_test.py` tamamlanmış 1C ağırlıklarını kullanarak bağımsız test veri setinde yalnız düşük ışık girdisiyle çıkarım yapar. Referanslı veri setinde tüm metrikler; referanssız sette PSNR, SSIM ve LPIPS dışındaki metrikler seçilebilir. Görseller, görüntü bazında ve özet CSV, checkpoint ve kaynak kimliği ile kaydedilir. Kalite metrikleri ortak 8-bit RGB çıktı protokolündedir. Özgün eğitim grafiği ve kayıplar değişmez. `python test_colab_controls.py` kontrol ve devam testlerini çalıştırır; gerçek GPU uçtan uca test ayrıdır.
+
+Aynı veri seti sonuçları doğrudan model/veri seti klasöründedir; çapraz veri seti sonuçları `Result/RetinexNet/Cross-Dataset/<test-dataset>/trained-on-<train-dataset>` altında ayrılır. Checkpoint yolları değişmez. Mevcut sonuçlar yalnız testte açıkça üzerine yaz seçilirse değiştirilir.

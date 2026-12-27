@@ -215,7 +215,12 @@ if RUN_TRAIN or RUN_TEST:
         promotions.append((train_stage/arm,model/arm))
     if RUN_TEST:
         if not (train_stage/arm/'complete.json').is_file(): raise FileNotFoundError('Complete matching training checkpoint required.')
-        current=output/arm
+        # START — Changed by Murat Delen
+        # Title: Canonical original-model result path
+        # Description: Publish directly under model/dataset; workflow staging still uses its native arm.
+        # Previous: current=output/arm
+        current=output
+        # END — Changed by Murat Delen
         if current.exists() and not OVERWRITE:
             if not (current/'complete.json').is_file():
                 raise FileExistsError('Incomplete previous test preserved; select OVERWRITE to replace.')
@@ -223,15 +228,17 @@ if RUN_TRAIN or RUN_TEST:
         else:
             run_live([sys.executable,'-u','-c',test_adapter,*cmd[2:],'--test'],'Test')
             hyperparameters(train_stage/arm,test_stage/arm,DATASET)
-            output.mkdir(parents=True,exist_ok=True)
+            output.parent.mkdir(parents=True,exist_ok=True)
             promotions.append((test_stage/arm,current))
-    elif OVERWRITE and RUN_TRAIN and train_stage!=model and (output/arm).exists():
-        # The prior results are no longer current with newly trained weights.
-        # Archive or retire them only after the new training succeeded.
-        promotions.append((None,output/arm))
+    # START — Changed by Murat Delen
+    # Title: Independent training and test records
+    # Description: A training-only run must not retire previous test results.
+    # Previous: elif OVERWRITE and RUN_TRAIN and train_stage!=model and (output/arm).exists():
+    #     promotions.append((None,output/arm))
+    # END — Changed by Murat Delen
     if promotions:
         model.mkdir(parents=True,exist_ok=True)
         publish_pairs(promotions,BACKUP_OLD,stamp)
-    print('Canonical model:',model/arm,'Canonical results:',output/arm,flush=True)
+    print('Canonical model:',model/arm,'Canonical results:',output,flush=True)
 else:
     print('Ready. Select Train and/or Test to execute; nothing was started.')

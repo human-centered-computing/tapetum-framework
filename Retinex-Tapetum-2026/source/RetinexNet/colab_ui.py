@@ -24,6 +24,17 @@ def catalog_options(catalog):
 def metric_state(paired,requested):
     return {k:(bool(requested.get(k)) and (paired or k not in FULL),not paired and k in FULL) for k in NAMES}
 
+# START — Changed by Murat Delen
+# Title: Simplified RetinexNet result layout
+# Description: The original RetinexNet model already implies single-channel illumination.
+# Independent cross-dataset tests remain separate so their results cannot overwrite same-dataset results.
+def result_path(base, test_dataset, train_dataset):
+    root=Path(base)/'Result'/'RetinexNet'
+    if test_dataset == train_dataset:
+        return root.joinpath(*test_dataset.split(' / '))
+    return root.joinpath('Cross-Dataset',*test_dataset.split(' / '),'trained-on-'+train_dataset.replace(' / ','-'))
+# END — Changed by Murat Delen
+
 def show(catalog=None):
     import ipywidgets as W
     from IPython.display import display, clear_output
@@ -79,7 +90,12 @@ def show(catalog=None):
                 if not (model/'complete.json').is_file():raise FileNotFoundError(f'Complete training checkpoint required: {model}')
                 selected=[k for k,w in metric.items() if w.value and not w.disabled]
                 if not selected:raise ValueError('En az bir metrik/çıktı seçiniz.')
-                dest=(DRIVE if test_save.value else ROOT).joinpath('Result','RetinexNet',*test_set.value.split(' / '),'RetinexNet-1C'+('' if train_set.value==test_set.value else '-trained-on-'+train_set.value.replace(' / ','-')))
+                # START — Changed by Murat Delen
+                # Title: Canonical model and dataset result folder
+                # Description: Avoid redundant 1C suffix in results; retain checkpoint paths.
+                # Previous: dest=(DRIVE if test_save.value else ROOT).joinpath('Result','RetinexNet',*test_set.value.split(' / '),'RetinexNet-1C'+('' if train_set.value==test_set.value else '-trained-on-'+train_set.value.replace(' / ','-')))
+                dest=result_path(DRIVE if test_save.value else ROOT,test_set.value,train_set.value)
+                # END — Changed by Murat Delen
                 if dest.exists() and not test_overwrite.value:raise FileExistsError(f'Test sonucu korunuyor; üzerine yaz seçiniz: {dest}')
                 for pkg,module in [('scikit-image','skimage'),('lpips','lpips'),('pyiqa','pyiqa'),('tf-keras','tf_keras')]:
                     need=module in ('tf_keras','skimage') or (module=='lpips' and 'lpips' in selected) or (module=='pyiqa' and set(selected)&{'niqe','brisque','pi'})

@@ -11,6 +11,10 @@ class TestControls(unittest.TestCase):
         self.assertTrue(all(v==(True,False) for v in paired.values()))
         for k,v in blind.items():self.assertEqual(v,(False,True) if k in ui.FULL else (True,False))
         self.assertEqual(set(tester.active_metrics(tester.OPTIONS,False)),set(tester.OPTIONS)-set(tester.FULL))
+    def test_result_paths(self):
+        base=Path("/tmp/project")
+        self.assertEqual(ui.result_path(base,"RetinexNet-Dataset","RetinexNet-Dataset"),base/"Result"/"RetinexNet"/"RetinexNet-Dataset")
+        self.assertEqual(ui.result_path(base,"LOL-v2 / Synthetic","RetinexNet-Dataset"),base/"Result"/"RetinexNet"/"Cross-Dataset"/"LOL-v2"/"Synthetic"/"trained-on-RetinexNet-Dataset")
     def test_catalog(self):
         m=ui.catalog_options({'extra':{'mode':'paired'},'extra-blind':{'mode':'unpaired'}});self.assertTrue(m['extra']);self.assertFalse(m['extra-blind']);self.assertTrue(m['RetinexNet-Dataset'])
     def test_resume_and_fresh(self):
