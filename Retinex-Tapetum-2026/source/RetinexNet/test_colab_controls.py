@@ -1,0 +1,21 @@
+import ast, importlib.util, json, tempfile, unittest
+from pathlib import Path
+HERE=Path(__file__).parent
+def load(name):
+    s=importlib.util.spec_from_file_location(name,HERE/(name+'.py'));m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
+ui=load('colab_ui');tester=load('colab_test')
+class TestControls(unittest.TestCase):
+    def test_reference_switch(self):
+        requested={k:True for k in ui.NAMES}
+        paired=ui.metric_state(True,requested);blind=ui.metric_state(False,requested)
+        self.assertTrue(all(v==(True,False) for v in paired.values()))
+        for k,v in blind.items():self.assertEqual(v,(False,True) if k in ui.FULL else (True,False))
+        self.assertEqual(set(tester.active_metrics(tester.OPTIONS,False)),set(tester.OPTIONS)-set(tester.FULL))
+    def test_catalog(self):
+        m=ui.catalog_options({'extra':{'mode':'paired'},'extra-blind':{'mode':'unpaired'}});self.assertTrue(m['extra']);self.assertFalse(m['extra-blind']);self.assertTrue(m['RetinexNet-Dataset'])
+    def test_resume_and_fresh(self):
+        tree=ast.parse((HERE/'colab_41.py').read_text());f=next(x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name=='training_stage');ns={'json':json};exec(compile(ast.Module(body=[f],type_ignores=[]),'resume','exec'),ns);pick=ns['training_stage']
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);model=root/'latest';old=root/'.pending-old-model';arm='RetinexNet-1C';state=old/arm/'Resume';state.mkdir(parents=True);s={'channels':1,'seed':42};(old/arm/'protocol.json').write_text(json.dumps(s));(state/'state.json').write_text(json.dumps({'checkpoint':'full-2','phase':0,'epoch':2}));(state/'full-2.index').touch();(state/'full-2.data-00000-of-00001').touch()
+            self.assertEqual(pick(model,arm,'new',True,True,s),old);self.assertEqual(pick(model,arm,'new',False,True,s),root/'.pending-new-model');self.assertEqual(pick(model,arm,'new',True,True,{'seed':99}),root/'.pending-new-model')
+if __name__=='__main__':unittest.main()

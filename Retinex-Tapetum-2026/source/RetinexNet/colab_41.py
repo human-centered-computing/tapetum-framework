@@ -8,6 +8,7 @@ LEARNING_RATE=0.001 # @param {type:"number"}
 SEED=42 # @param {type:"integer"}
 SAVE_TO_DRIVE=True # @param {type:"boolean"}
 RUN_TRAIN=False # @param {type:"boolean"}
+RESUME_TRAIN=True # @param {type:"boolean"}
 RUN_TEST=False # @param {type:"boolean"}
 Üzerine_yaz=False # @param {type:"boolean"}
 Eskisini_yedekle=True # @param {type:"boolean"}
@@ -117,6 +118,41 @@ def publish_pairs(pairs, backup_old, stamp):
             except OSError: pass
 # END — Changed by Murat Delen
 
+# START — Changed by Murat Delen
+# Title: Explicit restart and resumable training
+# Description: Select the latest compatible incomplete checkpoint; a fresh run uses a
+# new staging directory instead of silently deleting or resuming previous checkpoints.
+def training_stage(model, arm, stamp, resume, overwrite, settings):
+    if resume:
+        candidates = [model, *model.parent.glob('.pending-*-model')]
+        eligible = []
+        for directory in candidates:
+            folder=directory/arm
+            protocol=folder/'protocol.json'
+            state=folder/'Resume'/'state.json'
+            if not protocol.is_file() or not state.is_file() or (folder/'complete.json').is_file(): continue
+            try:
+                p=json.loads(protocol.read_text()); status=json.loads(state.read_text())
+                if any(p.get(k)!=v for k,v in settings.items()):continue
+                checkpoint=folder/'Resume'/status['checkpoint']
+                if not checkpoint.with_suffix(checkpoint.suffix+'.index').is_file():continue
+                if not list(checkpoint.parent.glob(checkpoint.name+'.data-*')):continue
+                eligible.append((state.stat().st_mtime,directory,status))
+            except (ValueError,KeyError,OSError):continue
+        if eligible:
+            _,directory,status=max(eligible,key=lambda item:item[0])
+            print(f'Resume: {directory}; phase={status["phase"]}, completed epoch={status["epoch"]}',flush=True)
+            return directory
+    if (model/arm/'complete.json').is_file() and not overwrite:
+        if resume:
+            print('Completed checkpoint exists; no additional training.',flush=True)
+            return model
+        raise FileExistsError('Completed checkpoint exists. Choose Overwrite for a new training run; previous model remains until success.')
+    fresh=model.parent/('.pending-'+stamp+'-model')
+    print('New training from scratch:',fresh,flush=True)
+    return fresh
+# END — Changed by Murat Delen
+
 if RUN_TRAIN or RUN_TEST:
     root=Path('/content/Retinex-Tapetum-2026')
     drive_root=Path('/content/drive/MyDrive')
@@ -163,7 +199,9 @@ if RUN_TRAIN or RUN_TEST:
         tfversion=importlib.metadata.version('tensorflow').split('.')
         run_live([sys.executable,'-m','pip','install','tf-keras=='+'.'.join(tfversion[:2])+'.*'],'TensorFlow compatibility')
     stamp=datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-    train_stage=model.parent/('.pending-'+stamp+'-model') if OVERWRITE and RUN_TRAIN else model
+    # train_stage=model.parent/('.pending-'+stamp+'-model') if OVERWRITE and RUN_TRAIN else model
+    settings={'channels':1,'dataset':dataset.name,'epochs_decom':EPOCHS_DECOM,'epochs_relight':EPOCHS_RELIGHT,'batch':BATCH_SIZE,'crop':CROP_SIZE,'lr':LEARNING_RATE,'seed':SEED,'workflow_sha256':expected}
+    train_stage=training_stage(model,arm,stamp,RESUME_TRAIN,OVERWRITE,settings) if RUN_TRAIN else model
     test_stage=output.parent/('.pending-'+stamp+'-test')
     def command(model_root,out_root):
         return [sys.executable,'-u',str(source),'--dataset',str(dataset),'--model-root',str(model_root),'--output',str(out_root),'--upstream-cache',str(upstream_cache),'--epochs-decom',str(EPOCHS_DECOM),'--epochs-relight',str(EPOCHS_RELIGHT),'--batch',str(BATCH_SIZE),'--crop',str(CROP_SIZE),'--lr',str(LEARNING_RATE),'--seed',str(SEED),'--channels','1','--resume']
@@ -173,7 +211,7 @@ if RUN_TRAIN or RUN_TEST:
         run_live(cmd+['--train'],'Training: DecomNet + RelightNet')
         hyperparameters(train_stage/arm,train_stage/arm,DATASET)
     promotions=[]
-    if OVERWRITE and RUN_TRAIN:
+    if RUN_TRAIN and train_stage!=model:
         promotions.append((train_stage/arm,model/arm))
     if RUN_TEST:
         if not (train_stage/arm/'complete.json').is_file(): raise FileNotFoundError('Complete matching training checkpoint required.')
@@ -187,7 +225,7 @@ if RUN_TRAIN or RUN_TEST:
             hyperparameters(train_stage/arm,test_stage/arm,DATASET)
             output.mkdir(parents=True,exist_ok=True)
             promotions.append((test_stage/arm,current))
-    elif OVERWRITE and RUN_TRAIN and (output/arm).exists():
+    elif OVERWRITE and RUN_TRAIN and train_stage!=model and (output/arm).exists():
         # The prior results are no longer current with newly trained weights.
         # Archive or retire them only after the new training succeeded.
         promotions.append((None,output/arm))
