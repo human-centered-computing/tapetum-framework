@@ -19,6 +19,9 @@ URLS = {
 }
 SYN_FILENAME = "RetinexNet-RAISE-Synthetic-BrighteningTrain.zip"
 
+class RegisteredDownloadUnavailable(RuntimeError):
+    pass
+
 def fetch_archive(url, target, source, preparer):
     target = Path(target)
     if target.exists():
@@ -30,9 +33,12 @@ def fetch_archive(url, target, source, preparer):
     temp = target.with_suffix(".partial")
     if temp.exists():
         raise FileExistsError(f"Preserved incomplete download: {temp}")
-    result = gdown.download(url=url,output=str(temp),quiet=False,fuzzy=True)
+    try:
+        result = gdown.download(url=url,output=str(temp),quiet=False,fuzzy=True)
+    except Exception as exc:
+        raise RegisteredDownloadUnavailable(f"{source} registered download unavailable: {exc}") from exc
     if not result:
-        raise RuntimeError(f"{source} author download unavailable. Use Drive backup or upload the author archive.")
+        raise RegisteredDownloadUnavailable(f"{source} author download unavailable.")
     preparer.verify_zip(temp,source)
     temp.rename(target)
     return target
@@ -191,7 +197,14 @@ def attach(ns, preparer):
                         finally: os.chdir(prev)
                         target=install(ns,preparer,source.value,uploads=[Path(td)/Path(n).name for n in uploaded],force=ns["ozel_yeniden_olustur"].value)
                 else:
-                    target=install(ns,preparer,source.value,drive.value,force=ns["ozel_yeniden_olustur"].value)
+                    # Title: Fall back to the verified Drive source only when the registered download fails.
+                    # Description: An author-side quota must not block an existing authorized backup.
+                    try:
+                        target=install(ns,preparer,source.value,drive.value,force=ns["ozel_yeniden_olustur"].value)
+                    except RegisteredDownloadUnavailable as exc:
+                        if source.value!="Kayıtlı kaynak": raise
+                        print(f"Kayıtlı kaynak erişilemiyor; Drive yedeğinden devam ediliyor. {exc}",flush=True)
+                        target=install(ns,preparer,"Drive",drive.value,force=ns["ozel_yeniden_olustur"].value)
                 channels="".join(c for c,w in (("R",ns["ozel_red"]),("G",ns["ozel_green"]),("B",ns["ozel_blue"])) if w.value)
                 final=ns["ozel_dataset_olustur"](KEY,target,channels)
                 print("Colab hedefi:",final,flush=True)
@@ -206,6 +219,7 @@ def attach(ns, preparer):
     dropdown.observe(select,names="value")
     dropdown.value=KEY
     select(None)
+    ns["ozel_veri_bilgileri"]()
     btn.on_click(old_callback,remove=True)
     btn.on_click(on_click)
     print("RetinexNet-Dataset seçeneği eklendi. Katalog:",len(ns["DATASETS"]),flush=True)
