@@ -147,10 +147,10 @@ def show(catalog=None):
             sections=list(dict.fromkeys(i.get('group','Seçenekler') for i in options))
             for section in sections:
                 group_panels.extend([W.HTML('<b>'+section+'</b>'),W.VBox([checks[i['key']] for i in options if i.get('group','Seçenekler')==section])])
-    started=W.Button(description='Tümüne uygula',button_style='success',layout=W.Layout(width='300px'));log=W.Output()
+    started=W.Button(description='Tümüne uygula',button_style='success',layout=W.Layout(width='300px'));bottom=W.Button(description='Tümüne uygula',button_style='success',layout=W.Layout(width='300px'));log=W.Output();status=W.HTML()
     def start(_):
         with log:
-            clear_output(wait=True);started.disabled=True
+            clear_output(wait=True);started.disabled=bottom.disabled=True;status.value="<b>Uygulanıyor…</b>"
             try:
                 fresh=copy.deepcopy(downloaded)
                 for k,w in widgets.items():fresh[k]=w.value
@@ -162,9 +162,15 @@ def show(catalog=None):
                 print('Uygulanan standartlar (kaydedilen JSON):',PATH.read_text())
                 print('Colab application/standards.json SHA-256:',sha)
                 print('Hazır modeller:',', '.join(_callbacks) or 'Modeller açıldığında bu değerleri alacak.')
+                status.value=('<b>Standartlar kaydedildi; bazı modeller güncellenemedi.</b>' if errors else '<b>Standartlar kaydedildi ve uygulandı.</b>')
                 if errors:print('Uygulanamayan modeller:',errors)
                 print('Eğitim veya test başlatılmadı.')
-            except Exception as e:print('Standartlar uygulanamadı:',e)
-            finally:started.disabled=False
-    started.on_click(start)
-    display(W.VBox([W.HTML('<h3>Ortak standartlar — application/standards.json</h3>'),W.HTML('GitHub standartları; değiştirip Tümüne uygula seçtiğinde Colab application/standards.json güncellenir. Her model yalnız desteklediği alanları alır.'),*widgets.values(),*group_panels,started,log]))
+            except Exception as e:
+                status.value='<b>Standartlar uygulanamadı; aşağıdaki çıktıyı kontrol edin.</b>'
+                print('Standartlar uygulanamadı:',e)
+            finally:started.disabled=bottom.disabled=False
+    started.on_click(start);bottom.on_click(start)
+    from html import escape
+    fixed=PATH.with_name('comparison_standard.json')
+    fixed_view=W.HTML('<h4>Code Development Standard — salt okunur</h4><details><summary>JSON standardını göster</summary><pre>'+escape(fixed.read_text())+'</pre></details>' if fixed.is_file() else '')
+    display(W.VBox([W.HTML('<h3>Ortak standartlar — application/standards.json</h3>'),W.HTML('GitHub standartları; değiştirip Tümüne uygula seçtiğinde Colab application/standards.json güncellenir. Her model yalnız desteklediği alanları alır.'),started,status,*widgets.values(),*group_panels,bottom,log,fixed_view]))

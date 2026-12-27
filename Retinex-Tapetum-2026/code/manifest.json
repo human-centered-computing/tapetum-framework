@@ -61,7 +61,7 @@
   "_baseline/colab_ui.py": "78ab8ed2771ccc8fefef19a686676eaf0278cbb367fc0a621850637619f91fac",
   "compare_retinex.py": "82e1057a3872e2bd7161521f2700a3db390242962bf0e6bc03065241a2a907c2",
   "output_paths.py": "c8f166a3d19bef938ad7740521c6d467a7611bd1883569b56b114dc4224b727f",
-  "project_standards.py": "56f22e18e46607e98bdda07260372c6098a22e2cfa778736a8f104ad3d3c731b",
+  "project_standards.py": "fd7a46e60e2dbbed4ee6e8876602031d00d243bfd4cc20eba4e73abac0045e7a",
   "test_compare_retinex.py": "fc90befd9f1dc298cf68abcf8dd998b4f3e0a233583b22e5fee5d8765c28727a",
   "test_output_paths.py": "151aada367b8a5e6a88c4b902db2e5b0e9b18cb0eaeecf10a8f40b3d88a69fc4",
   "test_project_standards.py": "f6bada744da0fb8302c106db520d8cc6f98fe3b619419abf79d1fba3a6331bcb"
