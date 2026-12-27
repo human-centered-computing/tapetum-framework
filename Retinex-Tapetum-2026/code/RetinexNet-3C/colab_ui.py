@@ -31,7 +31,7 @@ def metric_state(paired,requested):
 # Description: RetinexNet-3C has a distinct model directory; no redundant inner arm folder.
 # Independent cross-dataset tests remain separate so their results cannot overwrite same-dataset results.
 def result_path(base, test_dataset, train_dataset):
-    root=Path(base)/'result'/'RetinexNet-3C'
+    root=Path(base)/'results'/'RetinexNet-3C'
     if test_dataset == train_dataset:
         return root.joinpath(*test_dataset.split(' / '))
     return root.joinpath('Cross-Dataset',*test_dataset.split(' / '),'trained-on-'+train_dataset.replace(' / ','-'))
@@ -101,7 +101,7 @@ def show(catalog=None):
                 # START — Changed by Murat Delen
                 # Title: Canonical model and dataset result folder
                 # Description: Avoid redundant 1C suffix in results; retain checkpoint paths.
-                # Previous: dest=(DRIVE if test_save.value else ROOT).joinpath('result','RetinexNet',*test_set.value.split(' / '),'RetinexNet-1C'+('' if train_set.value==test_set.value else '-trained-on-'+train_set.value.replace(' / ','-')))
+                # Previous: dest=(DRIVE if test_save.value else ROOT).joinpath('results','RetinexNet',*test_set.value.split(' / '),'RetinexNet-1C'+('' if train_set.value==test_set.value else '-trained-on-'+train_set.value.replace(' / ','-')))
                 dest=routing.result_path()
                 # END — Changed by Murat Delen
                 if dest.exists() and not test_overwrite.value:raise FileExistsError(f'Test sonucu korunuyor; üzerine yaz seçiniz: {dest}')

@@ -9,4 +9,4 @@ Standart yol: `models/RetinexNet/RetinexNet-Dataset/checkpoints/`.
 
 Veri seti: 485 gerçek LOL-v1 ve 1.000 sentetik BrighteningTrain eğitim çifti, 15 LOL-v1 test çifti. Ayrıntılar: [veri seti belgesi](../../../../datasets/RetinexNet-Dataset/README-TR.md).
 
-Result modunda ağırlıklar burada, değerlendirme çıktıları `result/RetinexNet/RetinexNet-Dataset/` altında saklanır. Test modunda ağırlıklar ve değerlendirme tarihli ayrı bir `test/RetinexNet/RetinexNet-Dataset/` denemesinde kalır. Boş klasörler eğitilmiş model anlamına gelmez. Başka veri setinin ağırlıkları buraya aktarılmaz.
+Result modunda ağırlıklar burada, değerlendirme çıktıları `results/RetinexNet/RetinexNet-Dataset/` altında saklanır. Test modunda ağırlıklar ve değerlendirme tarihli ayrı bir `tests/RetinexNet/RetinexNet-Dataset/` denemesinde kalır. Boş klasörler eğitilmiş model anlamına gelmez. Başka veri setinin ağırlıkları buraya aktarılmaz.

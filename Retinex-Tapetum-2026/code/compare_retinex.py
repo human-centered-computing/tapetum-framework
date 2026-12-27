@@ -17,7 +17,7 @@ def read_result(root, model, dataset, training=None):
     parts=dataset.split(' / ')
     if any(p in ('','.','..') or '/' in p or chr(92) in p for p in parts):
         raise ValueError('Invalid dataset')
-    base=Path(root).joinpath('result',model)
+    base=Path(root).joinpath('results',model)
     if training and training!=dataset:
         train_parts=training.split(' / ')
         if any(p in ('','.','..') or '/' in p or chr(92) in p for p in train_parts):raise ValueError('Invalid training dataset')
@@ -101,7 +101,7 @@ def show():
                 rows=compare(root,test.value,selected,keys,train.value)
                 import pandas as pd
                 display(pd.DataFrame(rows))
-                dest=root/'result'/'Comparison'/'Retinex'
+                dest=root/'results'/'Comparison'/'Retinex'
                 if train.value!=test.value:
                     dest=dest/'Cross-Dataset'
                 dest=dest.joinpath(*test.value.split(' / '))

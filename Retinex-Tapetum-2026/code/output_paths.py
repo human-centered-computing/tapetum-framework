@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import Path
 import shutil
 
-OUTPUT_DIRS = {'Test': 'test', 'Result': 'result'}
+OUTPUT_DIRS = {'Test': 'tests', 'Result': 'results'}
 
 def stamp():
     return datetime.now().strftime('%Y%m%d-%H%M%S-%f')
@@ -39,7 +39,7 @@ class Routing:
         for widget in (self.mode,train,save,test_save):widget.observe(self.refresh,names='value')
         test.observe(self.refresh_result,names='value')
         self.run.observe(self.derive,names='value')
-        self.panel=W.VBox([self.mode,self.run,self.weights,self.results,self.reset,W.HTML('Test: bütün deneme tek klasörde. Result: ağırlıklar models, temiz sonuçlar result altında.')])
+        self.panel=W.VBox([self.mode,self.run,self.weights,self.results,self.reset,W.HTML('Test: bütün deneme tek klasörde. Result: ağırlıklar models, temiz sonuçlar results altında.')])
         self.refresh()
     def base(self,save):
         return self.drive if save.value else self.local
