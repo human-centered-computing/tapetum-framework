@@ -9,4 +9,4 @@ Canonical model directory: `models/RetinexNet/RetinexNet-Dataset/checkpoints/`.
 
 Dataset: 485 LOL-v1 real training pairs + 1,000 BrighteningTrain synthetic pairs; 15 LOL-v1 test pairs. See [dataset documentation](../../../../datasets/RetinexNet-Dataset/README.md) (from project root: `datasets/RetinexNet-Dataset`).
 
-Result mode stores trained weights here and evaluation in `result/RetinexNet/RetinexNet-Dataset/`. Test mode uses an independent dated run under `test/RetinexNet/RetinexNet-Dataset/`. Do not copy checkpoints from other datasets into this folder. Empty directories are placeholders, not trained weights.
+Result mode stores trained weights here and evaluation in `results/RetinexNet/RetinexNet-Dataset/`. Test mode uses an independent dated run under `tests/RetinexNet/RetinexNet-Dataset/`. Do not copy checkpoints from other datasets into this folder. Empty directories are placeholders, not trained weights.

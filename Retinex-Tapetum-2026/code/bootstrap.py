@@ -15,7 +15,7 @@ def load(revision,manifest_sha,root='/content/Retinex-Tapetum-2026'):
     data=fetch('manifest.json')
     if hashlib.sha256(data).hexdigest()!=manifest_sha:raise ValueError('Manifest SHA mismatch')
     files=json.loads(data)
-    for folder in ('application','code','colab','datasets','models','test','result','archive'):
+    for folder in ('application','code','colab','datasets','models','tests','results','archive'):
         (Path(root)/folder).mkdir(parents=True,exist_ok=True)
     dest=Path(root)/'code'
     for name,digest in files.items():

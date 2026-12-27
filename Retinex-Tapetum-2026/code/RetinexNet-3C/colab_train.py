@@ -206,7 +206,7 @@ if RUN_TRAIN or RUN_TEST:
     # END — Changed by Murat Delen
     if globals().get('MODEL_OVERRIDE'):
         model=Path(MODEL_OVERRIDE);legacy_parent=None
-    output=Path(OUTPUT_OVERRIDE) if globals().get('OUTPUT_OVERRIDE') else base.joinpath('result','RetinexNet-3C',*parts)
+    output=Path(OUTPUT_OVERRIDE) if globals().get('OUTPUT_OVERRIDE') else base.joinpath('results','RetinexNet-3C',*parts)
     arm='RetinexNet-3C'
     if not OVERWRITE and RUN_TRAIN and (model/'complete.json').is_file():
         print('Existing training preserved; exact protocol must match.',flush=True)
