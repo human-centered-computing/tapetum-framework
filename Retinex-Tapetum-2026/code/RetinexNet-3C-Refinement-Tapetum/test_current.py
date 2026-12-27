@@ -28,7 +28,11 @@ class StagedProtocolTest(unittest.TestCase):
             self.assertTrue(torch.all((out["T"]>=0)&(out["T"]<=1)))
             self.assertTrue(torch.all(out["L_t"]>=l))
             self.assertTrue(torch.all(out["L_t"]<=1.+1e-7))
-            torch.testing.assert_close(out["L_t"],l+(1-l)*out["T"]*out["strength"])
+            expected=(l+out["T"]).clamp(0,1) if mode=="rgb" else l+(1-l)*out["T"]*out["strength"]
+            torch.testing.assert_close(out["L_t"],expected)
+            if mode=="rgb":
+                torch.testing.assert_close(out["increment"],out["T"])
+                torch.testing.assert_close(out["gated"],torch.ones_like(l))
             if mode=="rgb": torch.testing.assert_close(out["strength"],torch.ones_like(l))
             if mode=="spatial": torch.testing.assert_close(out["T"],torch.ones_like(l))
             opt=torch.optim.Adam(params,lr=.0001)

@@ -116,8 +116,14 @@ def make_positive(s, w, proto, mode, device, seed, width, lambda_max, headroom=F
                 budget = (1 - L).clamp(0, 1)
                 strength = self.spatial.net(torch.cat([L, D], 1)) if spatial else torch.ones_like(L)
                 gated = budget * strength
-                increment = gated * T if rgb or spatial else torch.zeros_like(L)
-                Lt = L + increment
+                if rgb and not spatial:
+                    # RGB-only ablation: no multiplicative darkness or spatial gate.
+                    gated = torch.ones_like(L)
+                    increment = T
+                    Lt = (L + increment).clamp(0, 1)
+                else:
+                    increment = gated * T if spatial else torch.zeros_like(L)
+                    Lt = L + increment
             else:
                 strength = (self.lambda_max * self.spatial.net(torch.cat([L, D], 1))
                             if spatial else torch.full_like(L, self.fixed_gain))

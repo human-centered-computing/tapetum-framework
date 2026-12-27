@@ -18,7 +18,7 @@ import current_fixed as fixed
 from standalone import digest, verify_sources
 
 HERE = Path(__file__).resolve().parent
-ARCH = "staged-additive-headroom-fresh-refinement-v2"
+ARCH = "staged-additive-rgb-direct-fresh-refinement-v3"
 MODES = fixed.MODES
 STAGES = ("tapetum", "refinement")
 METRICS = tuple(m for m in fixed.METRICS if m != "performance")
@@ -351,7 +351,7 @@ def main(argv=None):
     weights=branch_weights(a,s)
     common=dict(architecture=ARCH,mode=a.mode,native=fixed.identity_bytes(identity),
          train=w.full.fingerprint(tr),validation=w.full.fingerprint(va),crop=a.crop,batch=a.batch,
-         seed=a.seed,width=a.width,lambda_max=None,illumination_update="L+(1-L)*T*H",source=source_receipt(),training_cache="frozen full-image R/L; paired random crops")
+         seed=a.seed,width=a.width,lambda_max=None,illumination_update=("clip(L+T,0,1)" if a.mode=="rgb" else "L+(1-L)*T*H"),source=source_receipt(),training_cache="frozen full-image R/L; paired random crops")
     tap=dict(**common,stage="tapetum",epochs=a.tapetum_epochs,lr=a.lr,losses=weights,gradient_clip=1.,
              objective="raw R*Lt; no refinement")
     tapfolder=a.models/(a.mode+"-tapetum__"+s.canonical_id(tap)[:16])
