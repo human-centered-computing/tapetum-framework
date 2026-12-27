@@ -9,13 +9,15 @@ from urllib.parse import quote
 REPO='https://raw.githubusercontent.com/human-centered-computing/tapetum-framework/'
 def load(revision,manifest_sha,root='/content/Retinex-Tapetum-2026'):
     if not re.fullmatch('[a-f0-9]{40}',revision):raise ValueError('Use exact Git commit')
-    base=REPO+revision+'/Retinex-Tapetum-2026/Code/'
+    base=REPO+revision+'/Retinex-Tapetum-2026/code/'
     def fetch(name):
         with urllib.request.urlopen(base+quote(name,safe='/'),timeout=60) as stream:return stream.read()
     data=fetch('manifest.json')
     if hashlib.sha256(data).hexdigest()!=manifest_sha:raise ValueError('Manifest SHA mismatch')
     files=json.loads(data)
-    dest=Path(root)/'Code'
+    for folder in ('application','code','colab','datasets','models','test','result','archive'):
+        (Path(root)/folder).mkdir(parents=True,exist_ok=True)
+    dest=Path(root)/'code'
     for name,digest in files.items():
         rel=Path(name)
         if rel.is_absolute() or '..' in rel.parts or not re.fullmatch('[a-f0-9]{64}',digest):raise ValueError('Invalid manifest')

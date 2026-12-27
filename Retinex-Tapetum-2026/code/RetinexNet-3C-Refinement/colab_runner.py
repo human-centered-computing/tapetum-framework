@@ -49,7 +49,7 @@ def parts(k):
     return values
 def model_path(base,dataset):return Path(base).joinpath('models',MODEL,*parts(dataset),'checkpoints')
 def result_path(base,test,train):
-    root=Path(base)/'Result'/MODEL
+    root=Path(base)/'result'/MODEL
     if train==test:return root.joinpath(*parts(test))
     return root.joinpath('Cross-Dataset',*parts(test),'trained-on-'+ '-'.join(parts(train)))
 def frozen_path(base,dataset):return Path(base).joinpath('models','RetinexNet-3C',*parts(dataset),'checkpoints')

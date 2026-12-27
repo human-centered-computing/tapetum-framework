@@ -10,11 +10,11 @@ import sys
 
 PROJECT = Path(__file__).resolve().parents[3]
 SOURCE = PROJECT
-COMMON = "Code/RetinexNet-3C-Refinement-Tapetum/Common"
+COMMON = "code/RetinexNet-3C-Refinement-Tapetum/Common"
 MAPPING = {
-    "Code/RetinexNet-3C/workflow.py": "Tests/6-RetinexNet-Full/workflow.py",
-    "Code/RetinexNet-3C-Refinement/wiener_workflow.py": "Tests/5-RetinexNet-3C-Detail/wiener_workflow.py",
-    "Code/RetinexNet-3C-Refinement/wiener_residual.py": "Tests/5-RetinexNet-3C-Detail/wiener_residual.py",
+    "code/RetinexNet-3C/workflow.py": "Tests/6-RetinexNet-Full/workflow.py",
+    "code/RetinexNet-3C-Refinement/wiener_workflow.py": "Tests/5-RetinexNet-3C-Detail/wiener_workflow.py",
+    "code/RetinexNet-3C-Refinement/wiener_residual.py": "Tests/5-RetinexNet-3C-Detail/wiener_residual.py",
     COMMON + "/tapetum_pipeline.py": "Tests/7-Tapetum-Pipeline/tapetum_pipeline.py",
     COMMON + "/swap_stable.py": "Tests/8-Tapetum-Swap/swap_stable.py",
     COMMON + "/Reference/model.py": "model.py",
@@ -24,9 +24,9 @@ MAPPING = {
     COMMON + "/Reference/config.py": "config.py",
 }
 EXPECTED = {
-    "Code/RetinexNet-3C/workflow.py": "d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890",
-    "Code/RetinexNet-3C-Refinement/wiener_workflow.py": "218cb52bc2105d1bd88059689414f2f34ae48207f2f2e01d7f657a72e66014a9",
-    "Code/RetinexNet-3C-Refinement/wiener_residual.py": "9365cbd6fe72919b06a8a0b4b1922452742fc6257ee84dbd44423c8448d9090d",
+    "code/RetinexNet-3C/workflow.py": "d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890",
+    "code/RetinexNet-3C-Refinement/wiener_workflow.py": "218cb52bc2105d1bd88059689414f2f34ae48207f2f2e01d7f657a72e66014a9",
+    "code/RetinexNet-3C-Refinement/wiener_residual.py": "9365cbd6fe72919b06a8a0b4b1922452742fc6257ee84dbd44423c8448d9090d",
     COMMON + "/tapetum_pipeline.py": "b7d1d155cecde3c0c8e414bfa596ced494a0494639c25f2a2794410dfb4446db",
     COMMON + "/swap_stable.py": "44f2ae2cd7d8bb777b00e713fa1aa00ef4f3ca980e814d1a04b230cd248d0e41",
     COMMON + "/Reference/model.py": "fa185998e38499d9470cd91b4858842e38b65fd6d44b6a7e501e0c6964ef3815",
@@ -38,7 +38,7 @@ EXPECTED = {
 
 def prepare(runtime):
     runtime = Path(runtime).resolve()
-    if any(runtime == protected or protected in runtime.parents for protected in (PROJECT/'Code', PROJECT/'source')):
+    if any(runtime == protected or protected in runtime.parents for protected in (PROJECT/'code', PROJECT/'source')):
         raise ValueError("Choose a separate runtime directory, not the source tree.")
     for rel, dest in MAPPING.items():
         data = (SOURCE / rel).read_bytes()

@@ -1,4 +1,4 @@
-# @title 5.1.1. RetinexNet-3C — Eğitim ve Test
+# @title 4.1. RetinexNet — Eğitim ve Test
 DATASET="RetinexNet-Dataset" # @param ["RetinexNet-Dataset", "LOL-v1", "LOL-v2 / Real_captured", "LOL-v2 / Synthetic", "UHD-LL down4", "UHD-LL 4K", "LSRW / Huawei", "LSRW / Nikon", "LoLI-Street"]
 EPOCHS_DECOM=100 # @param {type:"integer"}
 EPOCHS_RELIGHT=100 # @param {type:"integer"}
@@ -16,12 +16,7 @@ OVERWRITE=Üzerine_yaz
 BACKUP_OLD=Eskisini_yedekle
 # @markdown Overwrite only selected model/dataset; keep dated sibling backup when selected.
 # @markdown Author schedule: 0.001 for epochs 1–20, then 0.0001, separately for each stage.
-# START — Changed by Murat Delen
-# Title: Three-channel independent training workflow
-# Description: Use the same original training protocol and verified channel transformation.
-# Previous: channel count 1; native workflow argument 1.
-CHANNELS=3
-# END — Changed by Murat Delen
+CHANNELS=1
 from pathlib import Path
 import sys, subprocess, os, hashlib, urllib.request, importlib.util, importlib.metadata, shutil, json, re
 from datetime import datetime
@@ -67,7 +62,7 @@ def hyperparameters(model_arm, destination, dataset_name):
     """Read actual completed protocol; never infer unknown settings."""
     done=json.loads((model_arm/'complete.json').read_text())
     protocol=done['protocol']
-    report={'model':'RetinexNet-3C','channels':protocol['channels'],
+    report={'model':'RetinexNet','channels':protocol['channels'],
             'dataset':dataset_name,'paired_training_fingerprints':protocol['train'],
             'source_commit':'45cf011c3b3f0542cee3b44e76e22eb3638c8e7a',
             'upstream_source':protocol['upstream'],'workflow_sha256':protocol['workflow_sha256'],
@@ -179,7 +174,7 @@ if RUN_TRAIN or RUN_TEST:
     print('Hazır veri kümesi:',dataset,flush=True)
     if SAVE_TO_DRIVE and not drive_root.is_dir():
         drive.mount('/content/drive')
-    source=root/'source'/'Tests'/'6-RetinexNet-Full'/'workflow.py'
+    source=root/'code'/'_runtime'/'Tests'/'6-RetinexNet-Full'/'workflow.py'
     source.parent.mkdir(parents=True,exist_ok=True)
     url='https://raw.githubusercontent.com/human-centered-computing/tapetum-framework/45cf011c3b3f0542cee3b44e76e22eb3638c8e7a/Retinex-Tapetum-2026/source/Retinex-3C/workflow.py'
     expected='d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890'
@@ -199,13 +194,15 @@ if RUN_TRAIN or RUN_TEST:
     base=drive_root/'Retinex-Tapetum-2026' if SAVE_TO_DRIVE else root
     # START — Changed by Murat Delen
     # Title: Canonical checkpoint directory without section or channel labels
-    # Description: Use a distinct model folder for three-channel illumination and keep original weights separate.
-    # Previous original-model path: model=base.joinpath('models','RetinexNet',*parts,'checkpoints')
-    model=base.joinpath('models','RetinexNet-3C',*parts,'checkpoints')
-    legacy_parent=base.joinpath('models','5','RetinexNet-3C',*parts,'checkpoints')
+    # Description: RetinexNet is the original 1C architecture; keep other models separate.
+    # Previous: model=base.joinpath('models','5','RetinexNet',*parts,'checkpoints','latest')
+    model=base.joinpath('models','RetinexNet',*parts,'checkpoints')
+    legacy_parent=base.joinpath('models','5','RetinexNet',*parts,'checkpoints')
     # END — Changed by Murat Delen
-    output=base.joinpath('Result','RetinexNet-3C',*parts)
-    arm='RetinexNet-3C'
+    if globals().get('MODEL_OVERRIDE'):
+        model=Path(MODEL_OVERRIDE);legacy_parent=None
+    output=Path(OUTPUT_OVERRIDE) if globals().get('OUTPUT_OVERRIDE') else base.joinpath('result','RetinexNet',*parts)
+    arm='RetinexNet-1C'
     if not OVERWRITE and RUN_TRAIN and (model/'complete.json').is_file():
         print('Existing training preserved; exact protocol must match.',flush=True)
     if any(not x or x in ('.','..') or '/' in x or chr(92) in x for x in parts):
@@ -217,11 +214,11 @@ if RUN_TRAIN or RUN_TEST:
         run_live([sys.executable,'-m','pip','install','tf-keras=='+'.'.join(tfversion[:2])+'.*'],'TensorFlow compatibility')
     stamp=datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     # train_stage=model.parent/('.pending-'+stamp+'-model') if OVERWRITE and RUN_TRAIN else model
-    settings={'channels':3,'dataset':dataset.name,'epochs_decom':EPOCHS_DECOM,'epochs_relight':EPOCHS_RELIGHT,'batch':BATCH_SIZE,'crop':CROP_SIZE,'lr':LEARNING_RATE,'seed':SEED,'workflow_sha256':expected}
+    settings={'channels':1,'dataset':dataset.name,'epochs_decom':EPOCHS_DECOM,'epochs_relight':EPOCHS_RELIGHT,'batch':BATCH_SIZE,'crop':CROP_SIZE,'lr':LEARNING_RATE,'seed':SEED,'workflow_sha256':expected}
     train_stage=training_stage(model,arm,stamp,RESUME_TRAIN,OVERWRITE,settings,legacy_parent) if RUN_TRAIN else None
     test_stage=output.parent/('.pending-'+stamp+'-test')
     def command(model_root,out_root):
-        return [sys.executable,'-u',str(source),'--dataset',str(dataset),'--model-root',str(model_root),'--output',str(out_root),'--upstream-cache',str(upstream_cache),'--epochs-decom',str(EPOCHS_DECOM),'--epochs-relight',str(EPOCHS_RELIGHT),'--batch',str(BATCH_SIZE),'--crop',str(CROP_SIZE),'--lr',str(LEARNING_RATE),'--seed',str(SEED),'--channels','3','--resume']
+        return [sys.executable,'-u',str(source),'--dataset',str(dataset),'--model-root',str(model_root),'--output',str(out_root),'--upstream-cache',str(upstream_cache),'--epochs-decom',str(EPOCHS_DECOM),'--epochs-relight',str(EPOCHS_RELIGHT),'--batch',str(BATCH_SIZE),'--crop',str(CROP_SIZE),'--lr',str(LEARNING_RATE),'--seed',str(SEED),'--channels','1','--resume']
     # START — Changed by Murat Delen
     # Title: Publish staged native weights directly to checkpoints
     # Description: Native workflow keeps its internal arm only during training; checkpoint bytes are unchanged.
@@ -239,7 +236,7 @@ if RUN_TRAIN or RUN_TEST:
     if RUN_TEST:
         if not (weights/'complete.json').is_file(): raise FileNotFoundError('Complete matching training checkpoint required.')
         # START — Changed by Murat Delen
-        # Title: Canonical RetinexNet-3C result path
+        # Title: Canonical original-model result path
         # Description: Publish directly under model/dataset; workflow staging still uses its native arm.
         # Previous: current=output/arm
         current=output
