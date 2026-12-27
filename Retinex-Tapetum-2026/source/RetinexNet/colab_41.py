@@ -122,9 +122,15 @@ def publish_pairs(pairs, backup_old, stamp):
 # Title: Explicit restart and resumable training
 # Description: Select the latest compatible incomplete checkpoint; a fresh run uses a
 # new staging directory instead of silently deleting or resuming previous checkpoints.
-def training_stage(model, arm, stamp, resume, overwrite, settings):
+def training_stage(model, arm, stamp, resume, overwrite, settings, legacy_parent=None):
     if resume:
-        candidates = [model, *model.parent.glob('.pending-*-model')]
+        # START — Changed by Murat Delen
+        # Title: Flat canonical checkpoint layout
+        # Description: Search staging folders, including compatible unfinished legacy runs.
+        # Previous: candidates = [model, *model.parent.glob('.pending-*-model')]
+        candidates = list(model.parent.glob('.pending-*-model'))
+        if legacy_parent is not None: candidates.extend(legacy_parent.glob('.pending-*-model'))
+        # END — Changed by Murat Delen
         eligible = []
         for directory in candidates:
             folder=directory/arm
@@ -143,10 +149,10 @@ def training_stage(model, arm, stamp, resume, overwrite, settings):
             _,directory,status=max(eligible,key=lambda item:item[0])
             print(f'Resume: {directory}; phase={status["phase"]}, completed epoch={status["epoch"]}',flush=True)
             return directory
-    if (model/arm/'complete.json').is_file() and not overwrite:
+    if (model/'complete.json').is_file() and not overwrite:
         if resume:
             print('Completed checkpoint exists; no additional training.',flush=True)
-            return model
+            return None
         raise FileExistsError('Completed checkpoint exists. Choose Overwrite for a new training run; previous model remains until success.')
     fresh=model.parent/('.pending-'+stamp+'-model')
     print('New training from scratch:',fresh,flush=True)
@@ -186,10 +192,16 @@ if RUN_TRAIN or RUN_TEST:
     if hashlib.sha256(upstream_cache.read_bytes()).hexdigest()!=upstream_expected: raise ValueError('Existing upstream source differs; preserve it and select a clean runtime.')
     print('Verified immutable GitHub source.', flush=True)
     base=drive_root/'Retinex-Tapetum-2026' if SAVE_TO_DRIVE else root
-    model=base.joinpath('models','5','RetinexNet',*parts,'checkpoints','latest')
+    # START — Changed by Murat Delen
+    # Title: Canonical checkpoint directory without section or channel labels
+    # Description: RetinexNet is the original 1C architecture; keep other models separate.
+    # Previous: model=base.joinpath('models','5','RetinexNet',*parts,'checkpoints','latest')
+    model=base.joinpath('models','RetinexNet',*parts,'checkpoints')
+    legacy_parent=base.joinpath('models','5','RetinexNet',*parts,'checkpoints')
+    # END — Changed by Murat Delen
     output=base.joinpath('Result','RetinexNet',*parts)
     arm='RetinexNet-1C'
-    if not OVERWRITE and RUN_TRAIN and (model/arm/'complete.json').is_file():
+    if not OVERWRITE and RUN_TRAIN and (model/'complete.json').is_file():
         print('Existing training preserved; exact protocol must match.',flush=True)
     if any(not x or x in ('.','..') or '/' in x or chr(92) in x for x in parts):
         raise ValueError('Invalid dataset')
@@ -201,20 +213,26 @@ if RUN_TRAIN or RUN_TEST:
     stamp=datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     # train_stage=model.parent/('.pending-'+stamp+'-model') if OVERWRITE and RUN_TRAIN else model
     settings={'channels':1,'dataset':dataset.name,'epochs_decom':EPOCHS_DECOM,'epochs_relight':EPOCHS_RELIGHT,'batch':BATCH_SIZE,'crop':CROP_SIZE,'lr':LEARNING_RATE,'seed':SEED,'workflow_sha256':expected}
-    train_stage=training_stage(model,arm,stamp,RESUME_TRAIN,OVERWRITE,settings) if RUN_TRAIN else model
+    train_stage=training_stage(model,arm,stamp,RESUME_TRAIN,OVERWRITE,settings,legacy_parent) if RUN_TRAIN else None
     test_stage=output.parent/('.pending-'+stamp+'-test')
     def command(model_root,out_root):
         return [sys.executable,'-u',str(source),'--dataset',str(dataset),'--model-root',str(model_root),'--output',str(out_root),'--upstream-cache',str(upstream_cache),'--epochs-decom',str(EPOCHS_DECOM),'--epochs-relight',str(EPOCHS_RELIGHT),'--batch',str(BATCH_SIZE),'--crop',str(CROP_SIZE),'--lr',str(LEARNING_RATE),'--seed',str(SEED),'--channels','1','--resume']
-    cmd=command(train_stage,test_stage)
-    run_live(cmd+['--smoke'],'Network validation')
-    if RUN_TRAIN:
-        run_live(cmd+['--train'],'Training: DecomNet + RelightNet')
-        hyperparameters(train_stage/arm,train_stage/arm,DATASET)
+    # START — Changed by Murat Delen
+    # Title: Publish staged native weights directly to checkpoints
+    # Description: Native workflow keeps its internal arm only during training; checkpoint bytes are unchanged.
+    # Previous: promotions.append((train_stage/arm,model/arm))
     promotions=[]
-    if RUN_TRAIN and train_stage!=model:
-        promotions.append((train_stage/arm,model/arm))
+    weights=model
+    if RUN_TRAIN and train_stage is not None:
+        cmd=command(train_stage,test_stage)
+        run_live(cmd+['--smoke'],'Network validation')
+        run_live(cmd+['--train'],'Training: DecomNet + RelightNet')
+        weights=train_stage/arm
+        hyperparameters(weights,weights,DATASET)
+        promotions.append((weights,model))
+    # END — Changed by Murat Delen
     if RUN_TEST:
-        if not (train_stage/arm/'complete.json').is_file(): raise FileNotFoundError('Complete matching training checkpoint required.')
+        if not (weights/'complete.json').is_file(): raise FileNotFoundError('Complete matching training checkpoint required.')
         # START — Changed by Murat Delen
         # Title: Canonical original-model result path
         # Description: Publish directly under model/dataset; workflow staging still uses its native arm.
@@ -226,8 +244,17 @@ if RUN_TRAIN or RUN_TEST:
                 raise FileExistsError('Incomplete previous test preserved; select OVERWRITE to replace.')
             print('Existing completed test preserved.',flush=True)
         else:
-            run_live([sys.executable,'-u','-c',test_adapter,*cmd[2:],'--test'],'Test')
-            hyperparameters(train_stage/arm,test_stage/arm,DATASET)
+            # START — Changed by Murat Delen
+            # Title: Native checkpoint compatibility for standalone test
+            # Description: Temporary alias preserves legacy workflow's internal arm layout without copying or renaming weights.
+            # Previous: run_live([sys.executable,'-u','-c',test_adapter,*cmd[2:],'--test'],'Test')
+            import tempfile
+            with tempfile.TemporaryDirectory() as temporary:
+                alias=Path(temporary)/arm;alias.symlink_to(weights.resolve(),target_is_directory=True)
+                test_cmd=command(Path(temporary),test_stage)
+                run_live([sys.executable,'-u','-c',test_adapter,*test_cmd[2:],'--test'],'Test')
+            hyperparameters(weights,test_stage/arm,DATASET)
+            # END — Changed by Murat Delen
             output.parent.mkdir(parents=True,exist_ok=True)
             promotions.append((test_stage/arm,current))
     # START — Changed by Murat Delen
@@ -237,8 +264,8 @@ if RUN_TRAIN or RUN_TEST:
     #     promotions.append((None,output/arm))
     # END — Changed by Murat Delen
     if promotions:
-        model.mkdir(parents=True,exist_ok=True)
+        model.parent.mkdir(parents=True,exist_ok=True)
         publish_pairs(promotions,BACKUP_OLD,stamp)
-    print('Canonical model:',model/arm,'Canonical results:',output,flush=True)
+    print('Canonical model:',model,'Canonical results:',output,flush=True)
 else:
     print('Ready. Select Train and/or Test to execute; nothing was started.')

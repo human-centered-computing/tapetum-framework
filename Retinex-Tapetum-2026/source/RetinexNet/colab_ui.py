@@ -86,7 +86,12 @@ def show(catalog=None):
             try:
                 if save.value or test_save.value:mount()
                 src=(here/'colab_41.py').read_text();marker='CHANNELS=1\n';scope=dict(RUN_TRAIN=False,RUN_TEST=False);exec(compile(marker+src.split(marker,1)[1],str(here/'colab_41.py'),'exec'),scope)
-                base=DRIVE if save.value else ROOT;model=base.joinpath('models','5','RetinexNet',*train_set.value.split(' / '),'checkpoints','latest','RetinexNet-1C')
+                # START — Changed by Murat Delen
+                # Title: Flat checkpoint lookup
+                # Description: Model and dataset determine checkpoint location; no section number or 1C suffix.
+                # Previous: base=DRIVE if save.value else ROOT;model=base.joinpath('models','5','RetinexNet',*train_set.value.split(' / '),'checkpoints','latest','RetinexNet-1C')
+                base=DRIVE if save.value else ROOT;model=base.joinpath('models','RetinexNet',*train_set.value.split(' / '),'checkpoints')
+                # END — Changed by Murat Delen
                 if not (model/'complete.json').is_file():raise FileNotFoundError(f'Complete training checkpoint required: {model}')
                 selected=[k for k,w in metric.items() if w.value and not w.disabled]
                 if not selected:raise ValueError('En az bir metrik/çıktı seçiniz.')

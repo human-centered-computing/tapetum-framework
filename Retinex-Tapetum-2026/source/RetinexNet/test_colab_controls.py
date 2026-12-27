@@ -22,4 +22,18 @@ class TestControls(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);model=root/'latest';old=root/'.pending-old-model';arm='RetinexNet-1C';state=old/arm/'Resume';state.mkdir(parents=True);s={'channels':1,'seed':42};(old/arm/'protocol.json').write_text(json.dumps(s));(state/'state.json').write_text(json.dumps({'checkpoint':'full-2','phase':0,'epoch':2}));(state/'full-2.index').touch();(state/'full-2.data-00000-of-00001').touch()
             self.assertEqual(pick(model,arm,'new',True,True,s),old);self.assertEqual(pick(model,arm,'new',False,True,s),root/'.pending-new-model');self.assertEqual(pick(model,arm,'new',True,True,{'seed':99}),root/'.pending-new-model')
+    def test_flat_checkpoint_publish(self):
+        tree=ast.parse((HERE/'colab_41.py').read_text())
+        ns={'Path':Path,'shutil':__import__('shutil')}
+        funcs=[x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name in ('rebase_paths','publish_pairs')]
+        exec(compile(ast.Module(body=funcs,type_ignores=[]),'publish','exec'),ns)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);target=root/'models'/'RetinexNet'/'RetinexNet-Dataset'/'checkpoints'
+            stage=target.parent/'.pending-test-model'/'RetinexNet-1C';(stage/'Decom').mkdir(parents=True)
+            (stage/'complete.json').write_text('{}');(stage/'Decom'/'checkpoint').write_text(str(stage/'Decom'/'model'))
+            (stage/'Decom'/'model.index').write_bytes(b'checkpoint')
+            ns['publish_pairs']([(stage,target)],False,'test')
+            self.assertEqual((target/'Decom'/'model.index').read_bytes(),b'checkpoint')
+            self.assertEqual((target/'Decom'/'checkpoint').read_text(),str(target/'Decom'/'model'))
+            self.assertFalse((target/'RetinexNet-1C').exists())
 if __name__=='__main__':unittest.main()
