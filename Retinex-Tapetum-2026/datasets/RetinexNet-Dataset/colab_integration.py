@@ -170,7 +170,7 @@ def attach(ns, preparer):
     old_callback=ns["ozel_veri_colaba_al"]
     def select(change):
         if dropdown.value==KEY:
-            source.value="Drive"
+            source.value="Kayıtlı kaynak"
             drive.value=str(Path(ns["DRIVE_BASE"])/"datasets")
             url.value=URLS["LOL"]
     def on_click(button):
@@ -199,8 +199,13 @@ def attach(ns, preparer):
                 print("RetinexNet-Dataset hazırlanamadı:",e,flush=True)
             finally:
                 for w in buttons: w.disabled=False
-    dropdown.options=[(k if k!=KEY else "RetinexNet Dataset (LOL-v1 + BrighteningTrain)",k) for k in ns["DATASETS"]]
+    # Title: Prioritize the combined RetinexNet dataset
+    # Description: Keep the full catalog but make the paper dataset the first, selected option.
+    # dropdown.options=[(k if k!=KEY else "RetinexNet Dataset (LOL-v1 + BrighteningTrain)",k) for k in ns["DATASETS"]]
+    dropdown.options=[("RetinexNet Dataset (LOL-v1 + BrighteningTrain)",KEY)]+[(k,k) for k in ns["DATASETS"] if k!=KEY]
     dropdown.observe(select,names="value")
+    dropdown.value=KEY
+    select(None)
     btn.on_click(old_callback,remove=True)
     btn.on_click(on_click)
     print("RetinexNet-Dataset seçeneği eklendi. Katalog:",len(ns["DATASETS"]),flush=True)
