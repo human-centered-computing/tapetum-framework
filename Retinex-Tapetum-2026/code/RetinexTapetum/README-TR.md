@@ -94,3 +94,6 @@ protokolü gerektirir. Colab proje arayüzü isteğe bağlıdır ve bu komutla
   ağırlıkların kökeni sessizce değiştirilmez.
 
 Bağımsız klasörde, depo kökündeki özgün AGPL-3.0 lisansı [LICENSE](LICENSE) dosyasında korunur. Paketleme farklı lisans getirmez.
+
+
+Uzamsal H haritası piksel başına tek kanallıdır; pozitif veya negatif değer RGB aydınlatma bütçesine yayılır ve RGB dikkat T ile çarpılır.

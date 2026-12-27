@@ -17,6 +17,8 @@ class Joint(unittest.TestCase):
         self.assertTrue(torch.all(o['illumination_t']>=-1e-7))
         self.assertTrue(torch.all(o['illumination_t']<=1.0+1e-7))
         l,h,t=o['illumination_low'],o['spatial_strength'],o['tapetum_attention']
+        self.assertEqual(tuple(h.shape),(2,1,17,19))
+        self.assertEqual(tuple(o['lambda_map'].shape),(2,3,17,19))
         self.assertTrue(torch.all((h>=-1)&(h<=1)))
         torch.testing.assert_close(o['illumination_t'],l+torch.where(h<0,l*h,(1-l)*h)*t)
         self.assertTrue(torch.all((o['tapetum_attention']>=0)&(o['tapetum_attention']<=1)))
@@ -33,7 +35,7 @@ class Joint(unittest.TestCase):
                 super().__init__()
                 self.h = h
             def forward(self, x):
-                return torch.full_like(x[:, :3], self.h)
+                return torch.full_like(x[:, :1], self.h)
         l=torch.tensor([0., .114, .486, .996, 1.]).view(1,1,1,-1).expand(1,3,1,-1)
         d=(1-l[:, :1])
         layer=LambdaMap()
@@ -62,6 +64,8 @@ class Joint(unittest.TestCase):
             w.test(d,weights,results,True,('psnr','ssim','visual','performance'),png=True,device='cpu')
             self.assertTrue((results/'Images'/'0'/'RGBAttentionMap.png').is_file())
             self.assertTrue((results/'summary.csv').is_file())
+            self.assertEqual(np.load(results/'Images'/'0'/'SpatialStrength.npy').shape,(24,24,1))
+            self.assertEqual(np.load(results/'Images'/'0'/'DarknessGatedSpatialAmplificationMap.npy').shape,(24,24,3))
             w.test(d,weights,p/'no_intermediates',True,('psnr',),png=False,device='cpu')
             self.assertFalse((p/'no_intermediates'/'Images'/'0'/'RGBAttentionMap.png').exists())
             self.assertTrue((p/'no_intermediates'/'Images'/'0'/'Enhanced.png').is_file())

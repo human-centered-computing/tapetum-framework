@@ -73,3 +73,6 @@ project panel remains optional and is not invoked by this entry point.
   is rejected instead of silently modifying its recorded provenance.
 
 This standalone folder includes the repository’s original AGPL-3.0 license in [LICENSE](LICENSE). No new license is imposed by the packaging.
+
+
+The spatial strength H has one channel per pixel; its positive or negative value is broadcast over the RGB illumination budget before applying RGB attention T.

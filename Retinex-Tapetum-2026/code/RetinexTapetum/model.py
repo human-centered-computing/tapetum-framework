@@ -130,7 +130,8 @@ class TapetumAttention(nn.Module):
 
 class LambdaMap(nn.Module):
     """
-    Predict the spatial amplification strength.
+    Predict one shared spatial amplification strength per pixel.
+    Her piksel için tek ortak uzamsal güçlendirme katsayısı üretir.
 
     The signed spatial strength is gated by L for darkening and (1-L) for brightening.
     İşaretli uzamsal güçlendirme karartma için L, aydınlatma için (1-L) ile kapılanır.
@@ -141,13 +142,15 @@ class LambdaMap(nn.Module):
         self.net = nn.Sequential(
             DepthwiseSeparableConv(in_ch, base),
             ResidualBlock(base),
-            nn.Conv2d(base, 3, 1),
+            nn.Conv2d(base, 1, 1),
             nn.Tanh(),
         )
 
     def forward(self, L, dark_prior, return_maps=False):
         x = torch.cat([L, dark_prior], dim=1)
         H = self.net(x)
+        # H is B×1×height×width; L and D are RGB, so broadcasting preserves channels.
+        # H tek kanallıdır; L ve D RGB olduğu için işlem üç kanala yayılır.
         D = 1.0 - L
         # Darken with available light; brighten with remaining headroom.
         # Mevcut ışıkla karart; kalan aydınlanma kapasitesiyle güçlendir.
@@ -210,7 +213,7 @@ class RetinexTapetum(nn.Module):
         5. Reconstruct base image R_low * L_t and refine it with a small residual.
     """
 
-    ARCHITECTURE = "joint-3c-rgb-wiener-signed-spatial"
+    ARCHITECTURE = "joint-3c-rgb-wiener-signed-spatial-shared-h"
 
     def __init__(self, base=64):
         super().__init__()
