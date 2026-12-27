@@ -37,7 +37,7 @@
   "RetinexNet-3C-Refinement/README-TR.md": "bf30bfe33e1e20cd8b4cfcf1f3ba36247c3440d80632d3164fd69d66b465fb36",
   "RetinexNet-3C-Refinement/README.md": "3f10c5d0307fae58344f4d082ec6c7786ecdbe697cc9f3e5505be91266b4c71f",
   "RetinexNet-3C-Refinement/colab_runner.py": "69d6c3f0129fe7f08a3e2e47cf0aaaa6a35034835b90d9211c6c3e6c361223a6",
-  "RetinexNet-3C-Refinement/colab_ui.py": "83f768bd840be077ce4bd6baac969540c1700ee260e57301871892c3080b745c",
+  "RetinexNet-3C-Refinement/colab_ui.py": "3c20a73973301f9f2e33d6693aa98e07ae1dedba77ea2d5a56a3e690fa7bc0ed",
   "RetinexNet-3C-Refinement/test_wiener_residual.py": "ddf49fba1e8071de1404a266a302d5824f18fff61dcbab30210d2190b6c120e6",
   "RetinexNet-3C-Refinement/test_wiener_workflow.py": "7a26954fdc12d825cffcf72f5518d2e7f1ab52c47992d7ccf6b6339a346186db",
   "RetinexNet-3C-Refinement/wiener_residual.py": "9365cbd6fe72919b06a8a0b4b1922452742fc6257ee84dbd44423c8448d9090d",
@@ -50,7 +50,7 @@
   "RetinexNet-3C/README.md": "fc6f92329fcc2c74b3b2f0d4a4aad3f8dc86e5394e3d239dced1a1d8bb50123e",
   "RetinexNet-3C/colab_test.py": "1a9ff78641a1cbd2245e4c6f7193978979e6413e6d106e4f5dad1362ea959161",
   "RetinexNet-3C/colab_train.py": "e2928d2b56c4369e39130191e03d3e36f06f0fd4f8981700b8bfa04ea16d26b4",
-  "RetinexNet-3C/colab_ui.py": "cee23c4adaff5029ddf7135f9b6d0576a7120fde9609f5f7f9d1fcf5e6b06189",
+  "RetinexNet-3C/colab_ui.py": "d80434801a401a37e45639f1d03c7cf93cd8e73ababdc24899e781be7c0e3358",
   "RetinexNet-3C/model.py": "5bce21e390b75551498f0d0d046fd77ed321cb745ac3cee5279656f22f3aeb8d",
   "RetinexNet-3C/test_colab_controls.py": "b16512f3674689a88db1315c2ea88b1ba0706ee0d96c5a84423b551cb02b2dc9",
   "RetinexNet-3C/test_workflow.py": "e36d15c926b27c25ff03bf3e346d934dd0e1545c2c18404d018445aca3c992ee",
@@ -58,9 +58,11 @@
   "RetinexNet-3C/workflow.py": "d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890",
   "_baseline/colab_41.py": "b56e81d6dad7d552128142a674161f2acf051a32863b78f91718ca43f74d68ec",
   "_baseline/colab_test.py": "801638c52b7ac46c2635845c616977b217351da5a22bb4789a405d6847c4eab3",
-  "_baseline/colab_ui.py": "8773bbb277292e680a2ee72f52467ba1a87497a1bfa9a9c709b13013b83dba91",
+  "_baseline/colab_ui.py": "78ab8ed2771ccc8fefef19a686676eaf0278cbb367fc0a621850637619f91fac",
   "compare_retinex.py": "7f1c556f276c93ee4e102bdd6047d054a07806c9182e23008e8c187335c4babc",
   "output_paths.py": "c8f166a3d19bef938ad7740521c6d467a7611bd1883569b56b114dc4224b727f",
+  "project_standards.py": "343ad3bbff3771f32beee6b80d9809a1e33554a629624206c06fe1dda86f4c2f",
   "test_compare_retinex.py": "d626b85ecb263ca007ffeeec4ee2220140f70c6e20ca3c3792f30e49f641abe0",
-  "test_output_paths.py": "151aada367b8a5e6a88c4b902db2e5b0e9b18cb0eaeecf10a8f40b3d88a69fc4"
+  "test_output_paths.py": "151aada367b8a5e6a88c4b902db2e5b0e9b18cb0eaeecf10a8f40b3d88a69fc4",
+  "test_project_standards.py": "23a86207b6a12ad49a23e17815b207fb9b674a0da0e86f9d8fc1a32041c30ca5"
 }
