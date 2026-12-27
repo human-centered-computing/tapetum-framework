@@ -7,3 +7,6 @@ scipy
 scikit-image
 torch>=2.1
 lpips
+
+# Current shared reference-free metrics (optional if not selected)
+pyiqa

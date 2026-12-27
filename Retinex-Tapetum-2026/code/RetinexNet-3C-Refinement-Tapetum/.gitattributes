@@ -1,0 +1,3 @@
+# Verified source bundles retain exact bytes for checkpoint provenance.
+Current/RetinexNet/model.py -text whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof
+Standalone/upstream_model.py -text whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof

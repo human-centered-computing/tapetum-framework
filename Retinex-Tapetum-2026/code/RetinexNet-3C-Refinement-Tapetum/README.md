@@ -60,3 +60,113 @@ RGB: signed RGB attention only; Spatial: darkness-gated spatial gain only; RGB-S
 RGB suggested defaults are the first three terms; Spatial the last three; Both can combine them. CLI `--losses` explicitly requires selected terms and weights; all six are not compulsory in every run. Actual weights are recorded in the protocol. The legacy swap engine accepts only these six keys, even though the common pipeline exposes more.
 
 Defaults: [`tapetum_pipeline.py`:41](Common/tapetum_pipeline.py#L41); objective: [`tapetum_pipeline.py`:75](Common/tapetum_pipeline.py#L75); active networks: [`swap_stable.py`:42](Common/swap_stable.py#L42); correction: [`swap_stable.py`:48](Common/swap_stable.py#L48).
+
+## Primary current 5.3: independently trained Tapetum and refinement
+
+This protocol uses the current RetinexNet-Dataset and frozen pretrained 3C DecomNet.
+The RelightNet checkpoint is verified as part of the original native checkpoint
+identity, but RelightNet is **not executed**. No 5.2 refinement weights enter the experiment.
+
+1. **Tapetum:** fresh RGB, Spatial or both learned branches, 100 epochs.
+   `T∈[0,1]`, positive-only `Lt=L*(1+D*strength*T)`, 64 feature channels,
+   unchanged branch losses. Train on the raw reconstruction; evaluate the clipped
+   output `R*Lt`. No refinement computation or refinement parameters are used.
+2. **Refinement:** restore that exact best Tapetum checkpoint, freeze the two
+   branches and native DecomNet. Train a **fresh** 32-width residual head for 100
+   epochs with the original 5.2 Charbonnier=1 and SSIM=.35 objective. All seven
+   auxiliary options are active: low, reflectance, illumination, Tapetum relit
+   illumination, clean reflectance, clean illumination, Wiener structure. The
+   fixed ordering is 18 auxiliary RGB channels + 3 base RGB + 1 HF channel.
+3. Evaluate each stage separately with the current common RGB export metrics.
+   Use the six-stage quality table, separate parameter table and per-arm
+   refinement contribution. Compare this staged experiment against the separately
+   trained joint RetinexTapetum through the project's common evaluation.
+
+Scientific changes by file: `current.py:predict` bypasses refinement entirely at
+stage one; `stage_config/train` switch the trainable network set, `main` creates
+a fresh deterministic refiner, `evaluate/compare` retain distinct results and
+verify the upstream checkpoint SHA. The positive Tapetum architecture and
+unchanged Wiener guide are imported from `current_fixed.py:make_positive` and
+the verified source bundle. Pretrained native model source is RetinexNet.
+
+```bash
+python current.py --mode rgb --stage both --train --test \
+  --dataset DATASET --frozen NATIVE_CHECKPOINTS \
+  --cache CACHE --models NEW_MODEL_ROOT --output NEW_RESULT_ROOT
+# Repeat for --mode spatial and --mode both, with the same roots.
+python current.py --compare --output NEW_RESULT_ROOT
+```
+
+Default: 100 epochs each stage, feature width 64, refiner width 32, crop 96,
+batch 16, seed 42, Tapetum LR .0001 and refinement LR .001. Explicit
+`--stage tapetum` or `--stage refinement` runs just one stage (second requires
+matching completed stage-one weights). Checkpoints resume only under an exact
+protocol; a completed matching output is preserved. Results:
+`rgb-tapetum/`, `rgb-refinement/`, `spatial-tapetum/`, `spatial-refinement/`,
+`both-tapetum/`, `both-refinement/`. Each has image outputs, CSV quality
+summary, parameter count, and provenance receipts. Comparison writes
+`quality.csv`, `parameters.csv`, `refinement_contribution.csv` separately.
+Speed/FPS is excluded from this quality experiment; benchmark independently.
+`python -m unittest test_current` and `python smoke_current.py` exercise
+the stage separation and isolated synthetic real train/test checkpoints.
+
+## Optional fixed-Wiener diagnostic (not the primary 5.3 experiment)
+
+Use `current_fixed.py` only for a separate fixed-refiner diagnostic, **not** the primary fresh staged experiment or the historical signed
+Low + Structure experiment above. It accepts the current 5.1 trained
+RetinexNet-3C checkpoint and current 5.2 trained 22-input-channel Wiener
+checkpoint directly. The selected auxiliary inputs, width, Wiener parameters,
+and exact refiner weights come from the checkpoint metadata; all seven
+selected inputs are supported. It verifies the frozen source, training split,
+checkpoint shard hashes and refiner source/weights before use, and only
+restores native DecomNet for Tapetum. No previous test result is needed.
+Current native/refinement source and evaluator are byte-exact copies in
+`Current/` (see its manifest). The scientific changes are:
+
+- `current_fixed.py:make_positive`: RGB sigmoid `T∈[0,1]` instead of historical signed
+  tanh; `L_t=L*(1+D*strength*T)`. Spatial-only uses `T=1`; RGB-only uses fixed
+  strength 1; both learn their corresponding branches. No illumination
+  attenuation. Default feature width 64; maximum spatial strength 1.35
+  (historical staged bound retained).
+- `current_fixed.py:validated_checkpoint`, `FrozenDecom`: frozen DecomNet and current
+  5.2 Wiener refiner are verified and never retrained; RelightNet is replaced by
+  Tapetum, including the refiner's selected relit input. The refiner receives
+  exactly its learned input ordering and guide settings; no hidden input
+  pruning or weight conversion.
+- `current_fixed.py:evaluate`: all image names are handled uniformly and the
+  common exported RGB metric protocol is used. A fresh baseline evaluation
+  uses the same frozen 3C+Wiener weights, and all arms use the same held-out
+  dataset. The old signed model/checkpoints are not overwritten.
+
+For every mode, substitute your actual dataset and canonical checkpoint paths.
+Default crop 96, batch 16, 100 epochs, seed 42; crop/batch/seed must match 5.2.
+Choose NEW results and model roots outside other checkpoints.
+
+```bash
+python current_fixed.py --mode rgb --train --test \
+  --dataset DATASET --frozen NATIVE_CHECKPOINTS --refiner WIENER_CHECKPOINTS \
+  --cache CACHE --models NEW_MODEL_ROOT --output NEW_RESULT_ROOT
+# Repeat with --mode spatial, then --mode both.
+# Evaluate the unchanged 5.2 baseline once, using the same metrics:
+python current_fixed.py --mode baseline --test \
+  --dataset DATASET --frozen NATIVE_CHECKPOINTS --refiner WIENER_CHECKPOINTS \
+  --cache CACHE --models NEW_MODEL_ROOT --output NEW_RESULT_ROOT
+python current_fixed.py --compare --output NEW_RESULT_ROOT
+```
+
+Default metrics: PSNR, SSIM, LPIPS, NIQE, BRISQUE, PI, LOE, four noise
+proxies and visual maps; `--metrics` selects a common subset. Inference
+timing is optional (`performance`), and should be measured separately for all
+arms under identical hardware conditions. Install `pyiqa` for blind metrics.
+Baseline and each variant save `Images/<key>/`, `per_image.csv`,
+`summary.csv`, and `protocol.json`; the comparison checks the actual input and
+frozen checkpoint identities. An existing result is never overwritten.
+
+Validation: `python -m unittest test_current_fixed` verifies monotone positive gain,
+all-seven-input auxiliary order, active gradients, and frozen refiner
+parameters. `python smoke_current_fixed.py` creates a fresh isolated synthetic
+dataset and real checkpoints and runs all four evaluations. CPU smoke passed
+with TF 2.16.2 / PyTorch 2.2.2, including positive range, no suppression and
+the common comparison. Baseline PNGs and PSNR, SSIM, LOE, enhanced-noise and
+parameter counts matched the independent current 5.2 evaluator exactly.
+LPIPS/NIQE/BRISQUE/PI, full-sized data and GPU are not covered by the smoke.

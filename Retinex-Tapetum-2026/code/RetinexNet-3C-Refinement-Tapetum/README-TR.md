@@ -60,3 +60,108 @@ RGB: yalnız imzalı RGB dikkat ağı; Spatial: yalnız karanlık kapılı uzams
 RGB önerilen başlangıç seti ilk üç satır; Spatial son üç satır; birleşik koşu ikisini seçebilir. CLI `--losses` açıkça seçilen terimleri ve katsayıları gerektirir; altı terimin hepsi her çalışmada zorunlu değildir. Gerçek kullanılan değerler protokolde kaydedilir. Diğer ortak kayıplar mevcut olsa da bu üç deneyin motoru yalnız bu altı anahtarı kabul eder.
 
 Varsayılanlar: [`tapetum_pipeline.py`:41](Common/tapetum_pipeline.py#L41); objective: [`tapetum_pipeline.py`:75](Common/tapetum_pipeline.py#L75); aktif ağlar: [`swap_stable.py`:42](Common/swap_stable.py#L42); düzeltme: [`swap_stable.py`:48](Common/swap_stable.py#L48).
+
+## Ana güncel 5.3: Tapetum ve refinement ayrı ayrı eğitilir
+
+Güncel RetinexNet-Dataset ve eğitilmiş dondurulmuş 3C DecomNet kullanılır.
+Özgün native checkpoint kimliğinin bir parçası olan RelightNet ağırlığı
+doğrulanır fakat RelightNet **çalıştırılmaz**. 5.2 refinement ağırlıkları kullanılmaz.
+
+1. **Tapetum:** RGB, Spatial veya ikisi sıfırdan 100 epoch öğrenir.
+   `T∈[0,1]`, yalnız pozitif güçlendirme `Lt=L*(1+D*strength*T)`, 64 özellik
+   kanalı ve önceki kol kayıpları. Ham `R*Lt` üzerinde eğitim, kırpılmış
+   görüntüyle test; refinement çalışmaz ve parametreleri sayılmaz.
+2. **Refinement:** en iyi Tapetum checkpoint'i aynen yüklenir; DecomNet ve
+   Tapetum ağları dondurulur. Sıfırdan 32 genişlikli residual ağ 100 epoch,
+   5.2 ile aynı Charbonnier=1 ve SSIM=.35 kaybıyla eğitilir.
+   Yedi yardımcı girdi aktiftir: low, reflectance, illumination, Tapetum
+   güçlendirilmiş illumination, clean reflectance, clean illumination,
+   Wiener structure. Sabit sıra 18 yardımcı RGB + 3 base RGB + 1 HF kanalıdır.
+3. Her aşamanın ortak RGB çıktı metrikleri ayrı değerlendirilir; altı aşamanın
+   kalite tablosu, ayrı parametre tablosu ve kol bazında refinement katkısı
+   üretilir. Baştan sona birlikte eğitilen RetinexTapetum ayrı bir deneydir;
+   projenin ortak değerlendirme yöntemiyle kıyaslanır.
+
+Kodda `current.py:predict` ilk aşamada refinement'ı tamamen atlar;
+`stage_config/train` eğitilen ağları belirler; `main` sıfırdan refiner
+   oluşturur; `evaluate/compare` ayrı sonuçları ve önceki checkpoint özetini
+   doğrular. Pozitif Tapetum mimarisi ve değişmeyen Wiener rehberi,
+   `current_fixed.py:make_positive` ve doğrulanmış kaynaktan alınır.
+   Eğitilmiş native modelin kökeni RetinexNet'tir.
+
+```bash
+python current.py --mode rgb --stage both --train --test \
+  --dataset DATASET --frozen NATIVE_CHECKPOINTS \
+  --cache CACHE --models NEW_MODEL_ROOT --output NEW_RESULT_ROOT
+# Aynısını --mode spatial ve --mode both ile, aynı köklerde çalıştırın.
+python current.py --compare --output NEW_RESULT_ROOT
+```
+
+Varsayılan: her aşama 100 epoch, Tapetum genişlik 64, refiner genişlik 32,
+crop 96, batch 16, seed 42, Tapetum LR .0001 ve refinement LR .001.
+`--stage tapetum` veya `--stage refinement` yalnız ilgili aşamayı çalıştırır
+(ikincisi uyumlu tamamlanmış Tapetum checkpoint'i ister). Tamamlanmış uyumlu
+sonuç korunur; checkpoint sadece aynı protokolle sürdürülür. Sonuçlar:
+`rgb-tapetum/`, `rgb-refinement/`, `spatial-tapetum/`, `spatial-refinement/`,
+`both-tapetum/`, `both-refinement/`. Her aşama için görüntüler, kalite CSV,
+parametre sayısı ve kaynak/kayıt doğrulaması saklanır. Karşılaştırmada
+`quality.csv`, `parameters.csv`, `refinement_contribution.csv` ayrıdır.
+Hız/FPS kalite tablosunda bulunmaz; ayrı ölçülür.
+`python -m unittest test_current` ve `python smoke_current.py` aşama ayrımını
+ve izole sentetik gerçek eğitim/test kayıtlarını doğrular.
+
+## İsteğe bağlı sabit Wiener tanı deneyi (ana 5.3 deneyi değildir)
+
+`current_fixed.py` yalnız ayrı bir sabit refiner tanı deneyi için kullanılır; yukarıdaki tarihsel işaretli, Low +
+Structure deneyinden farklıdır. Güncel 5.1 RetinexNet-3C ve 5.2 eğitilmiş
+22 giriş kanallı Wiener checkpoint'leri doğrudan kullanılır. Seçili
+yardımcı girdiler, refiner genişliği, Wiener ayarları ve ağırlıkları kayıt
+meta verilerinden okunur; yedi seçili girişin tamamı desteklenir. Kaynak,
+eğitim bölmesi, checkpoint parça özetleri ve refiner ağırlıkları doğrulanır.
+Tapetum için yalnız DecomNet geri yüklenir. Önceden kaydedilmiş test çıktısı
+gerekmez. Güncel kaynak dosyaları ve ortak değerlendirici `Current/` altında
+birebir korunmuştur; manifestte kaynak özetleri bulunur.
+
+- `current_fixed.py:make_positive`: tarihsel işaretli tanh yerine RGB sigmoid
+  `T∈[0,1]`; `L_t=L*(1+D*strength*T)`. Spatial-only deneyinde `T=1`;
+  RGB-only deneyinde güç 1 sabittir, ikili deneyde iki kol öğrenir.
+  Aydınlatma bastırılmaz. Varsayılan özellik genişliği 64, tarihsel aşamalı
+  uzamsal üst sınır 1,35 olarak korunur.
+- `current_fixed.py:validated_checkpoint`, `FrozenDecom`: DecomNet ve güncel
+  5.2 Wiener refiner dondurulur. RelightNet yerine Tapetum kullanılır;
+  refiner'ın seçilmiş relit girişi de Tapetum L_t olur. Girdi sırası,
+  Wiener ayarları ve ağırlıklar değiştirilmez.
+- `current_fixed.py:evaluate`: bütün görüntü adları desteklenir, ortak RGB çıktı
+  ölçüm protokolü kullanılır. Aynı test kümesinde dondurulmuş 3C+Wiener
+  baseline da yeniden değerlendirilir. Eski işaretli model ve kayıtlar
+  değiştirilmez.
+
+Varsayılan crop 96, batch 16, epoch 100, seed 42; crop/batch/seed 5.2 ile
+uyumlu olmalıdır. Yeni model ve sonuç klasörleri seçin; örnek:
+
+```bash
+python current_fixed.py --mode rgb --train --test \
+  --dataset DATASET --frozen NATIVE_CHECKPOINTS --refiner WIENER_CHECKPOINTS \
+  --cache CACHE --models NEW_MODEL_ROOT --output NEW_RESULT_ROOT
+# Aynısını --mode spatial ve --mode both ile çalıştırın.
+python current_fixed.py --mode baseline --test \
+  --dataset DATASET --frozen NATIVE_CHECKPOINTS --refiner WIENER_CHECKPOINTS \
+  --cache CACHE --models NEW_MODEL_ROOT --output NEW_RESULT_ROOT
+python current_fixed.py --compare --output NEW_RESULT_ROOT
+```
+
+Varsayılan PSNR, SSIM, LPIPS, NIQE, BRISQUE, PI, LOE, dört gürültü ölçüsü
+ve görsel çıktılardır. `--metrics` ile ortak alt küme seçilebilir; hız
+(`performance`) ayrıca aynı donanımda ölçülmelidir. Referanssız ölçümler
+için `pyiqa` gerekir. Çıktı: `Images/<key>/`, `per_image.csv`,
+`summary.csv`, `protocol.json`. Karşılaştırma veri ve dondurulmuş
+checkpoint kimliğini doğrular; mevcut sonuç üstüne yazılmaz.
+
+Doğrulama: `python -m unittest test_current_fixed` pozitif güçlendirmeyi, yedi
+yardımcı girdinin sırasını, aktif gradyanı ve sabit refiner ağırlıklarını test
+eder. `python smoke_current_fixed.py` sıfırdan izole sentetik veri ve gerçek
+checkpoint üreterek dört değerlendirme çalıştırır. CPU testi TF 2.16.2 /
+PyTorch 2.2.2 ile başarılıdır; pozitif aralık, bastırmama ve ortak karşılaştırma
+doğrulanmıştır. Baseline PNG'leri ve PSNR, SSIM, LOE, nihai gürültü ve parametre
+sayıları bağımsız güncel 5.2 değerlendiricisiyle birebir eşleşmiştir.
+LPIPS/NIQE/BRISQUE/PI, tam veri seti ve GPU bu testte denenmemiştir.
