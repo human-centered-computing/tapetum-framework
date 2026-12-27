@@ -36,6 +36,28 @@ class StandaloneTests(unittest.TestCase):
         import standalone_test
         self.assertEqual(standalone_test.active_metrics(['psnr','ssim','lpips','loe','visual'],False),('loe','visual'))
     @unittest.skipUnless(importlib.util.find_spec('tensorflow') and importlib.util.find_spec('tf_keras'),'TensorFlow and tf-keras not installed')
+    def test_legacy_checkpoint_exact_graph_equivalence(self):
+        import numpy as np
+        import standalone_train, workflow
+        tf=standalone_train.tensorflow()
+        x=np.random.default_rng(43).random((1,25,31,3),dtype=np.float32)
+        attrs=('output_R_low','output_I_low','output_I_delta','output_S')
+        with tempfile.TemporaryDirectory() as tmp:
+            old,sess=workflow.graph_model((HERE/'upstream_model.py').read_bytes(),3,42,tf)
+            try:
+                before=sess.run([getattr(old,k) for k in attrs],{old.input_low:x})
+                old.saver_Decom.save(sess,str(Path(tmp)/'decom'))
+                old.saver_Relight.save(sess,str(Path(tmp)/'relight'))
+            finally:sess.close()
+            model,sess=standalone_train.graph_model(42,tf)
+            try:
+                model.saver_Decom.restore(sess,str(Path(tmp)/'decom'))
+                model.saver_Relight.restore(sess,str(Path(tmp)/'relight'))
+                after=sess.run([getattr(model,k) for k in attrs],{model.input_low:x})
+            finally:sess.close()
+            for name,a,b in zip(attrs,before,after):
+                self.assertTrue(np.array_equal(a,b),name)
+    @unittest.skipUnless(importlib.util.find_spec('tensorflow') and importlib.util.find_spec('tf_keras'),'TensorFlow and tf-keras not installed')
     def test_isolated_real_train_test(self):
         import numpy as np
         from PIL import Image
