@@ -1,0 +1,9 @@
+{
+  "dataset": "LOL-v1",
+  "low": "/content/datasets/LOL-v1/Test/Low",
+  "normal": "/content/datasets/LOL-v1/Test/Normal",
+  "models": [
+    {"name":"RetinexNet","mode":"original","enhanced":"/content/outputs/original/RetinexNet/Enhanced"},
+    {"name":"RetinexFormer","mode":"custom","enhanced":"/content/outputs/custom/RetinexFormer/Enhanced"}
+  ]
+}

@@ -1,0 +1,3 @@
+# Result · LIME · UHD-LL down4
+
+Expected run directory: Result/LIME/UHD-LL down4/<run>. This is a Git-tracked structure, not evidence of a completed evaluation. Colab generates actual results locally, then optionally mirrors the run to Drive as backup. No private data, weights, or large images are stored in this placeholder.
