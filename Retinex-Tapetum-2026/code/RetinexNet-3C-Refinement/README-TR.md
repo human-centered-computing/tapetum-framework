@@ -26,3 +26,15 @@ Bağımsız değerlendirmede referanslı/referanssız test desteği vardır; ref
 ## Güncel kaynak ve kayıt standardı
 
 Çalıştırıcı mevcut code/RetinexNet-3C/workflow.py, code/RetinexNet/model.py ve doğrulanmış ortak kayıp kodunu okur; eski kaynak klasörlerini yeniden indirmez. Result modunda başlangıç checkpoint yolu sabittir; Test modunda standart models yolu önerilir ve ilgili models/tests checkpoint yolu düzenlenebilir. Refinement ağırlıkları kendi model klasörüne, temiz değerlendirme results altına; deneme çıktıları tests altına kaydedilir. Temel 3C ağırlıkları değiştirilmez. Yeni kaynak hash’i nedeniyle eski Refinement protokolü sessizce devam ettirilmez.
+
+<!-- TRAINING-LOSS-STANDARD -->
+## Eğitim kayıpları ve düzeltme
+
+Taban DecomNet/RelightNet dondurulur; Adam (varsayılan LR 0.001) yalnız Wiener rehberli RGB artık ağını eğitir. Son görüntü = base + ±0.08 sınırındaki öğrenilen artık, [0,1] kırpılır. Wiener filtre eğitilebilir ağ veya kayıp değildir. GAN/discriminator yoktur.
+
+| Kayıp / fonksiyon | Katsayı | Görev | Kaynak |
+|---|---:|---|---|
+| charbonnier_loss | 1.0 | Piksel farkını dayanıklı L1 benzeri kayıpla azaltır. | [`losses.py`:29](../RetinexNet-3C-Refinement-Tapetum/Common/Reference/losses.py#L29) |
+| ssim_loss | 0.35 | Yapısal benzerlik kaybı, 1 − SSIM. | [`losses.py`:46](../RetinexNet-3C-Refinement-Tapetum/Common/Reference/losses.py#L46) |
+
+Kayıp birleşimi: [`wiener_workflow.py`:17](wiener_workflow.py#L17).
