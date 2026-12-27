@@ -71,7 +71,6 @@ class ChannelGate(nn.Module):
         return x * self.gate(x)
 
 
-# START — Changed by Murat Delen
 # RetinexNet-3C topology, PyTorch port; maximum-RGB input channel omitted.
 class DecomNet(nn.Module):
     def __init__(self, in_ch=3, base=64):
@@ -82,7 +81,6 @@ class DecomNet(nn.Module):
         self.out=nn.Conv2d(64,6,3,padding=1)
     def forward(self,x):
         return torch.sigmoid(self.out(self.body(self.head(x)))).split(3,dim=1)
-# END — Changed by Murat Delen
 
 
 class TapetumAttention(nn.Module):
@@ -134,7 +132,8 @@ class LambdaMap(nn.Module):
     """
     Predict the spatial amplification strength.
 
-    The spatial sigmoid is gated by the per-channel illumination headroom (1-L).
+    The signed spatial strength is gated by L for darkening and (1-L) for brightening.
+    İşaretli uzamsal güçlendirme karartma için L, aydınlatma için (1-L) ile kapılanır.
     """
 
     def __init__(self, in_ch=4, base=16):
@@ -143,14 +142,16 @@ class LambdaMap(nn.Module):
             DepthwiseSeparableConv(in_ch, base),
             ResidualBlock(base),
             nn.Conv2d(base, 3, 1),
-            nn.Sigmoid(),
+            nn.Tanh(),
         )
 
     def forward(self, L, dark_prior, return_maps=False):
         x = torch.cat([L, dark_prior], dim=1)
         H = self.net(x)
-        D = (1.0 - L).clamp(0.0, 1.0)
-        spatial = H * D
+        D = 1.0 - L
+        # Darken with available light; brighten with remaining headroom.
+        # Mevcut ışıkla karart; kalan aydınlanma kapasitesiyle güçlendir.
+        spatial = torch.where(H < 0, H * L, H * D)
         return (spatial, H, D) if return_maps else spatial
 
 
@@ -175,7 +176,6 @@ class ColorRefinement(nn.Module):
         return 0.08 * torch.tanh(self.net(x))
 
 
-# START — Changed by Murat Delen: Wiener-guided high-frequency detail
 def local_mean(x,window):
     pad=window//2
     return F.avg_pool2d(F.pad(x,(pad,pad,pad,pad),mode='replicate'),window,stride=1)
@@ -196,7 +196,6 @@ def wiener_guide(low,r,l,pool=15,window=3,strength=1.0):
     y=rgb_to_luminance(rc*lc)
     return rc,lc,y-local_mean(y,pool)
 
-# END — Changed by Murat Delen
 
 class RetinexTapetum(nn.Module):
     """
@@ -211,7 +210,7 @@ class RetinexTapetum(nn.Module):
         5. Reconstruct base image R_low * L_t and refine it with a small residual.
     """
 
-    ARCHITECTURE = "joint-3c-rgb-wiener-additive-v2"
+    ARCHITECTURE = "joint-3c-rgb-wiener-signed-spatial"
 
     def __init__(self, base=64):
         super().__init__()
@@ -232,9 +231,7 @@ class RetinexTapetum(nn.Module):
         R_low, L_low = self.decom_net(low)
 
         # Detail and darkness cues guide where amplification should happen.
-        # START — Changed by Murat Delen: denoise R/L before extracting detail
         clean_R, clean_L, y_high = wiener_guide(low, R_low, L_low)
-        # END — Changed by Murat Delen
         dark_prior = torch.clamp(1.0 - rgb_to_luminance(L_low), 0.0, 1.0)
 
         # Attention says where to amplify; lambda_map says how strongly.

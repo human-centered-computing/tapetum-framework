@@ -1,5 +1,4 @@
 """RetinexTapetum independent train / test panel. No training on import."""
-# START — Changed by Murat Delen
 import sys,subprocess,importlib.util
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
@@ -8,7 +7,7 @@ import project_standards as standards
 from output_paths import Routing
 ROOT=Path('/content/Retinex-Tapetum-2026')
 DRIVE=Path('/content/drive/MyDrive/Retinex-Tapetum-2026')
-MODEL='RetinexTapetum-Additive-v2'
+MODEL='RetinexTapetum-Signed-Spatial'
 FULL=('psnr','ssim','lpips')
 METRICS=FULL+('niqe','brisque','pi','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','performance','visual')
 def catalog_modes(catalog):
@@ -105,4 +104,3 @@ def show(catalog=None):
     display(W.VBox([W.HTML('<h3>RetinexTapetum — Toplamsal Ortak Eğitim ve Test</h3>'),route.panel,
       W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
       train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,W.VBox(list(m.values())),test_png,W.HBox([test_over,test_backup,test_save]),teb,el]))
-# END — Changed by Murat Delen

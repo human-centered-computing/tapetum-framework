@@ -1,5 +1,4 @@
 """Joint RetinexTapetum training and independent standard evaluation."""
-# START — Changed by Murat Delen
 import argparse,csv,hashlib,json,math,random,shutil,statistics,sys,time
 from pathlib import Path
 import numpy as np
@@ -10,7 +9,7 @@ from joint_losses import joint_objective,WEIGHTS
 import evaluate_metrics as ev
 
 HERE=Path(__file__).resolve().parent
-MODEL='RetinexTapetum-Additive-v2'
+MODEL='RetinexTapetum-Signed-Spatial'
 FULL=('psnr','ssim','lpips')
 BLIND=('niqe','brisque','pi','loe')
 NOISE=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise')
@@ -88,7 +87,10 @@ def export_pngs(folder,out,x,y,intermediate):
             values[name]=v
     for name,v in values.items():
         if not np.isfinite(v).all():raise ValueError('Nonfinite image '+name)
-        z=(np.clip(v,0,1)*255).astype(np.uint8)
+        # Signed maps retain negative values in NPY; PNG zero is mid-gray.
+        # İşaretli haritaların ham NPY değeri korunur; PNG'de sıfır orta gridir.
+        preview = (v + 1.0) / 2.0 if name in ('SpatialStrength','TapetumIncrement','DarknessGatedSpatialAmplificationMap') else v
+        z=(np.clip(preview,0,1)*255).astype(np.uint8)
         Image.fromarray(z[...,0] if z.shape[-1]==1 else z).save(folder/(name+'.png'))
         if intermediate and name in ('RGBAttentionMap','SpatialStrength','IlluminationHeadroom','TapetumIncrement','DarknessGatedSpatialAmplificationMap','Illumination','RelitIllumination'):
             np.save(folder/(name+'.npy'),v.astype(np.float32))
@@ -222,7 +224,6 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
         timing_protocol='One warmup then full model inference; batch 1; CUDA synchronized; no IO'))
     atomic_json(stage/'Hyperparameters.json',proto);atomic_json(stage/'complete.json',summary)
     promote(stage,out,backup);print('Test tamamlandı:',out,flush=True)
-# END — Changed by Murat Delen
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='action',required=True)

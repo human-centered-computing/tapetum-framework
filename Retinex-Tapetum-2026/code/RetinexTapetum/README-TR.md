@@ -5,7 +5,7 @@
 ## Üç ana geliştirme
 
 1. **RetinexNet-3C ayrıştırması:** R ve L üçer kanaldır. Maksimum RGB yardımcı girişini kaldırdık; yalnız RGB giriş, 64 özellik, 9×9 ilk konvolüsyon, beş 3×3 ara konvolüsyon, tek 6 kanallı çıkış ve sigmoid. [DecomNet](model.py).
-2. **Tapetum:** RelightNet yerine RGB dikkat (sigmoid, [0,1]) ve karanlık kapılı uzamsal kazanç. D = 1 − Y(L), Λ = λmax × spatial(L,D) × D, L'=L × (1+Λ×T). Aydınlatma bastırılmaz, yalnız artırılır.
+2. **Tapetum:** RelightNet yerine RGB dikkat (sigmoid, [0,1]) ve işaretli uzamsal güçlendirme (tanh, [−1,1]). Her renk kanalı ve piksel için D=1−L; H<0 ise Λ=H×L, H≥0 ise Λ=H×D. Yeni aydınlatma L'=L+Λ×T. Aydınlatma hem azaltılabilir hem artırılabilir; sonuç [0,1] aralığında kalır.
 3. **Wiener rehberli ayrıntı:** R ve L ayrı ayrı kanal bazlı yerel Wiener süzgecinden geçer; temiz R×L parlaklığının yerel ortalaması çıkarılarak işaretli yüksek frekans haritası üretilir. Orijinal 13 kanallı Refinement ağı bu haritayı diğer 12 girişle alır; ±0.08 sınırlı RGB artık düzeltmesi yapar. Wiener filtresi sabit işlemdir, eğitilen ağ değildir.
 
 [model.py](model.py) bütün mimariyi doğrudan içerir; çalışma anında yama ya da dış model indirme yoktur. Dört ağın tamamı aynı PyTorch geri yayılımında eğitilir.
@@ -60,7 +60,7 @@ eşleşmiş dosya gövdeleri. Yeni ve birbirinden ayrı çıktı yolları kullan
 
 ```bash
 python -m pip install -r requirements.txt
-python standalone.py train --dataset /veri/dataset --output /yeni/checkpoints --epochs 100 --batch-size 16 --crop 96 --seed 42 --base 64 --lr 0.0001 --lambda-max 1.35
+python standalone.py train --dataset /veri/dataset --output /yeni/checkpoints --epochs 100 --batch-size 16 --crop 96 --seed 42 --base 64 --lr 0.0001
 python standalone.py test --dataset /veri/dataset --weights /yeni/checkpoints --output /yeni/results --paired --metrics psnr ssim loe performance visual --png
 ```
 
@@ -94,8 +94,3 @@ protokolü gerektirir. Colab proje arayüzü isteğe bağlıdır ve bu komutla
   ağırlıkların kökeni sessizce değiştirilmez.
 
 Bağımsız klasörde, depo kökündeki özgün AGPL-3.0 lisansı [LICENSE](LICENSE) dosyasında korunur. Paketleme farklı lisans getirmez.
-
-### Toplamsal Tapetum (v2)
-Önceki committeki çarpımsal güncelleme korunabilen tarihsel deneydir. Güncel `model.py`: H=σ(F_Λ([L,Y-karanlık])), D_c=1−L_c, Λ=H⊙D_c, Tapetum=T⊙Λ, L_t=L+Tapetum. T ve H [0,1] aralığındadır; λ_max kaldırılmıştır. Ağ genişliği, eğitim ve kayıp katsayıları aynıdır. Tek kanallı karanlık öncülü ağlara girdi olarak korunur; gerçek aydınlanma bütçesi RGB kanal bazlıdır. `workflow.py` ham haritaları NPY ve PNG kaydeder; yeni Colab koşusu ayrı RetinexTapetum-Additive-v2 kayıt yolunu kullanır. Önceki ağırlıklar yeni mimari için geçerli değildir.
-
-**Aralık kanıtı:** 0≤L,H,T≤1 olduğundan 0≤H·T≤1 ve 0≤(1−L)·H·T≤1−L. L eklenirse 0≤L≤L_t≤1 elde edilir. Bu aydınlatma aralığını garanti eder; kalite kazanımı deneyle ölçülür.

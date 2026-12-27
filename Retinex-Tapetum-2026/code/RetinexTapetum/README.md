@@ -5,7 +5,7 @@ Independent successor, for controlled comparison with RetinexNet. All trainable 
 ## Main changes
 
 1. Three-channel reflectance and illumination; RetinexNet-3C decomposition topology with the max-RGB auxiliary input omitted (RGB → 64 features, 9×9 head, five 3×3 layers, one six-channel output).
-2. Replace RelightNet with positive RGB attention (sigmoid, [0,1]) and darkness-gated spatial enhancement: L'=L(1+ΛT). No attenuation.
+2. Replace RelightNet with RGB attention (sigmoid, [0,1]) and signed spatial strength (tanh, [-1,1]). For each channel and pixel, D=1−L, Λ=H×L if H<0, otherwise Λ=H×D. The enhanced illumination is L'=L+Λ×T. This allows darkening and brightening while keeping L' in [0,1].
 3. Channelwise Wiener filtering of R and L, followed by signed high-frequency extraction and the existing 13-input-channel residual refiner, bounded at ±0.08.
 
 [model.py](model.py) contains all model components directly. [joint_losses.py](joint_losses.py) defines the shared optimization objective, with explicit weights and no stage freezing. See the [Turkish README](README-TR.md) for the complete per-loss explanation.
@@ -40,7 +40,7 @@ directories:
 
 ```bash
 python -m pip install -r requirements.txt
-python standalone.py train --dataset /path/to/dataset --output /path/to/new-checkpoints --epochs 100 --batch-size 16 --crop 96 --seed 42 --base 64 --lr 0.0001 --lambda-max 1.35
+python standalone.py train --dataset /path/to/dataset --output /path/to/new-checkpoints --epochs 100 --batch-size 16 --crop 96 --seed 42 --base 64 --lr 0.0001
 python standalone.py test --dataset /path/to/dataset --weights /path/to/new-checkpoints --output /path/to/new-results --paired --metrics psnr ssim loe performance visual --png
 ```
 
@@ -73,6 +73,3 @@ project panel remains optional and is not invoked by this entry point.
   is rejected instead of silently modifying its recorded provenance.
 
 This standalone folder includes the repository’s original AGPL-3.0 license in [LICENSE](LICENSE). No new license is imposed by the packaging.
-
-### Additive Tapetum v2
-The current model replaces the multiplicative update with H=σ(F_Λ), D_c=1−L_c, Λ=H⊙D_c, Tapetum=T⊙Λ, L_t=L+Tapetum. The learned maps stay in [0,1]; no fixed λ_max. The original one-channel darkness cue remains an input; the update uses channel-wise headroom. Network width and losses are unchanged. Separate checkpoint/result paths preserve the historical experiment.

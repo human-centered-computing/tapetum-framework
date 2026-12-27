@@ -14,9 +14,11 @@ class Joint(unittest.TestCase):
         self.assertEqual(len(m.decom_net.body),5)
         self.assertEqual(m.decom_net.out.out_channels,6)
         x=torch.rand(2,3,17,19);y=torch.rand_like(x);o=m(x,y)
-        self.assertTrue(torch.all(o['illumination_t']>=o['illumination_low']))
+        self.assertTrue(torch.all(o['illumination_t']>=-1e-7))
         self.assertTrue(torch.all(o['illumination_t']<=1.0+1e-7))
-        torch.testing.assert_close(o['illumination_t'],o['illumination_low']+(1-o['illumination_low'])*o['spatial_strength']*o['tapetum_attention'])
+        l,h,t=o['illumination_low'],o['spatial_strength'],o['tapetum_attention']
+        self.assertTrue(torch.all((h>=-1)&(h<=1)))
+        torch.testing.assert_close(o['illumination_t'],l+torch.where(h<0,l*h,(1-l)*h)*t)
         self.assertTrue(torch.all((o['tapetum_attention']>=0)&(o['tapetum_attention']<=1)))
         self.assertEqual(o['enhanced'].shape,x.shape)
         loss,terms=w.joint_objective(o,x,y);loss.backward()
@@ -24,6 +26,27 @@ class Joint(unittest.TestCase):
             ps=list(getattr(m,name).parameters())
             self.assertTrue(all(p.grad is not None and p.grad.isfinite().all() for p in ps),name)
             self.assertTrue(any(p.grad.abs().sum()>0 for p in ps),name)
+    def test_signed_spatial_endpoints(self):
+        from model import LambdaMap
+        class Constant(torch.nn.Module):
+            def __init__(self, h):
+                super().__init__()
+                self.h = h
+            def forward(self, x):
+                return torch.full_like(x[:, :3], self.h)
+        l=torch.tensor([0., .114, .486, .996, 1.]).view(1,1,1,-1).expand(1,3,1,-1)
+        d=(1-l[:, :1])
+        layer=LambdaMap()
+        for h in (-1., -.5, 0., .5, 1.):
+            layer.net=Constant(h)
+            spatial,strength,budget=layer(l,d,return_maps=True)
+            expected=h*l if h<0 else h*(1-l)
+            torch.testing.assert_close(spatial,expected)
+            for t in (0., .5, 1.):
+                lt=l+spatial*t
+                self.assertTrue(torch.all((lt>=-1e-7)&(lt<=1+1e-7)))
+                if t==1 and h==-1:torch.testing.assert_close(lt,torch.zeros_like(l))
+                if t==1 and h==1:torch.testing.assert_close(lt,torch.ones_like(l))
     def test_train_test_png(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);d=p/'dataset'
