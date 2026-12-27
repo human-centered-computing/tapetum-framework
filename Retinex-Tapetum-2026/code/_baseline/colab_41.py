@@ -189,14 +189,15 @@ if RUN_TRAIN or RUN_TEST:
         with urllib.request.urlopen(url,timeout=60) as response: payload=response.read()
         if hashlib.sha256(payload).hexdigest()!=expected: raise ValueError('Kod özeti eşleşmedi.')
         source.write_bytes(payload)
-    # Pin the byte-identical original RetinexNet model in this same GitHub commit.
-    upstream_cache=source.parent/'upstream'/'model.py'
+    # START — Changed by Murat Delen
+    # Title: Canonical original RetinexNet source
+    # Description: The GitHub bootstrap already downloads the original author files.
+    # Use that single verified model rather than an additional upstream copy.
+    upstream_cache=root/'code'/'RetinexNet'/'model.py'
     upstream_expected='a53c8aea6e7129ff5ec076e7391fc33120c05554b826fad1881f844bfe4dac31'
-    if not upstream_cache.is_file():
-        with urllib.request.urlopen('https://raw.githubusercontent.com/human-centered-computing/tapetum-framework/45cf011c3b3f0542cee3b44e76e22eb3638c8e7a/Retinex-Tapetum-2026/source/Retinex-3C/upstream_model.py',timeout=60) as response: upstream_payload=response.read()
-        if hashlib.sha256(upstream_payload).hexdigest()!=upstream_expected: raise ValueError('Upstream SHA mismatch.')
-        upstream_cache.parent.mkdir(parents=True,exist_ok=True); upstream_cache.write_bytes(upstream_payload)
-    if hashlib.sha256(upstream_cache.read_bytes()).hexdigest()!=upstream_expected: raise ValueError('Existing upstream source differs; preserve it and select a clean runtime.')
+    if not upstream_cache.is_file() or hashlib.sha256(upstream_cache.read_bytes()).hexdigest()!=upstream_expected:
+        raise ValueError('Özgün RetinexNet model.py bulunamadı veya farklı.')
+    # END — Changed by Murat Delen
     print('Verified immutable GitHub source.', flush=True)
     base=drive_root/'Retinex-Tapetum-2026' if SAVE_TO_DRIVE else root
     # START — Changed by Murat Delen
