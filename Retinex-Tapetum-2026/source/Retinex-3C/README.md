@@ -25,3 +25,6 @@ Every modified block in `model.py` has START, Title, Description, the commented 
 
 ## Validation and operation
 `RETINEX_UPSTREAM_SOURCE="$PWD/upstream_model.py" python -m unittest test_workflow` from this directory. Colab downloads the pinned workflow from this folder, verifies SHA-256, and uses the same historical model/output paths. Prior checkpoints are reused only when their provenance agrees. No new training is performed by reorganizing the source.
+
+## Independent Colab interface (5.1.1)
+The RetinexNet-3C panel uses the same 100+100 epoch, batch 16, crop 96 and author learning-rate schedule as the original RetinexNet. `colab_train.py`, `colab_ui.py` and `colab_test.py` are independently launchable, with the original-model UI at revision 4a6c48def0338c1d297a3fb5038972682bb1cadb as their control/layout reference. Only the channel count, model identity, path and preservation of RGB illumination differ. Checkpoints: `models/RetinexNet-3C/<dataset>/checkpoints/{Decom,Relight,Resume}`. Test: `Result/RetinexNet-3C/<dataset>/`; cross-dataset results separately. Resume, explicit overwrite, optional backups and independent paired/unpaired metric selection are supported. Original RetinexNet weights remain separate.

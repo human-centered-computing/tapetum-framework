@@ -17,3 +17,6 @@ RetinexNet'in üç kanallı aydınlatma sürümüdür; yansıma RGB kalır. [Öz
 `workflow.py` gerçek eğitim/test kodudur; 9–23 kaynak doğrulama, 24–46 dönüşümler, 47–56 grafik oluşturma, 94–138 eğitim, 155–192 test, 204–280 karşılaştırma. Dosya baytları, veri bölmesi, kayıp katsayıları, optimizer ve checkpoint biçimi aynıdır. Yorumlu modelin AST'si gerçek 3C dönüşümüyle aynıdır. Colab sabit commit'ten kaynak çekip SHA doğrular; eski ağırlık/sonuçlar korunur. Kaynak taşınması yeni eğitim değildir.
 
 Doğrulama: bu klasörde `RETINEX_UPSTREAM_SOURCE="$PWD/upstream_model.py" python -m unittest test_workflow`.
+
+## Bağımsız Colab arayüzü (5.1.1)
+RetinexNet-3C özgün RetinexNet ile aynı 100+100 epoch, batch 16, crop 96 ve yazarın öğrenme hızı takvimini kullanır. `colab_train.py`, `colab_ui.py`, `colab_test.py` bağımsızdır; arayüz referansı 4a6c48def0338c1d297a3fb5038972682bb1cadb sürümündeki özgün RetinexNet panelidir. Kanal sayısı, model kimliği, kayıt yolu ve RGB aydınlatmanın korunması farklıdır. Checkpoint: `models/RetinexNet-3C/<dataset>/checkpoints/{Decom,Relight,Resume}`. Test: `Result/RetinexNet-3C/<dataset>/`. Çapraz veri seti testleri ayrı tutulur. Eğitime devam etme, üzerine yazma, yedekleme ve referanslı/referanssız metrik seçimi desteklenir. Özgün RetinexNet ağırlıkları ayrıdır.
