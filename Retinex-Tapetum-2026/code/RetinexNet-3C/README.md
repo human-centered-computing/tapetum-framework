@@ -28,3 +28,22 @@ Every modified block in `model.py` has START, Title, Description, the commented 
 
 ## Independent Colab interface (5.1.1)
 The RetinexNet-3C panel uses the same 100+100 epoch, batch 16, crop 96 and author learning-rate schedule as the original RetinexNet. `colab_train.py`, `colab_ui.py` and `colab_test.py` are independently launchable, with the original-model UI at revision 4a6c48def0338c1d297a3fb5038972682bb1cadb as their control/layout reference. Only the channel count, model identity, path and preservation of RGB illumination differ. Checkpoints: `models/RetinexNet-3C/<dataset>/checkpoints/{Decom,Relight,Resume}`. Test: `Result/RetinexNet-3C/<dataset>/`; cross-dataset results separately. Resume, explicit overwrite, optional backups and independent paired/unpaired metric selection are supported. Original RetinexNet weights remain separate.
+
+<!-- TRAINING-LOSS-STANDARD -->
+## Training losses and optimization
+
+The first seven terms train DecomNet; the last two train RelightNet. 3C preserves coefficients while using three-channel illumination and channelwise gradients; see [workflow.py](workflow.py#L24-L41). Adam uses the configured LR (default 0.001) for the first 20 epochs of each stage, then one tenth. No GAN/discriminator.
+
+| Loss / function | Weight | Purpose | Source |
+|---|---:|---|---|
+| recon_loss_low | 1.0 | Reconstructs the low-light image as R × L. | [`model.py`:76](../RetinexNet/model.py#L76) |
+| recon_loss_high | 1.0 | Reconstructs the normal-light image. | [`model.py`:77](../RetinexNet/model.py#L77) |
+| recon_loss_mutal_low | 0.001 | Cross-reconstructs low light with normal reflectance. | [`model.py`:78](../RetinexNet/model.py#L78) |
+| recon_loss_mutal_high | 0.001 | Cross-reconstructs normal light with low reflectance. | [`model.py`:79](../RetinexNet/model.py#L79) |
+| equal_R_loss | 0.01 | Encourages matching reflectance of the same scene. | [`model.py`:80](../RetinexNet/model.py#L80) |
+| Ismooth_loss_low | 0.1 | Edge-aware low-light illumination smoothness. | [`model.py`:83](../RetinexNet/model.py#L83) |
+| Ismooth_loss_high | 0.1 | Edge-aware normal-light illumination smoothness. | [`model.py`:84](../RetinexNet/model.py#L84) |
+| relight_loss | 1.0 | Matches enhanced RGB to the normal-light target. | [`model.py`:81](../RetinexNet/model.py#L81) |
+| Ismooth_loss_delta | 3.0 | Edge-aware regularization of relit illumination. | [`model.py`:85](../RetinexNet/model.py#L85) |
+
+Total losses: [`model.py`:87](../RetinexNet/model.py#L87).

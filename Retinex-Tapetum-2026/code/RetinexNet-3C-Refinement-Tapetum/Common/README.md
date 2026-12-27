@@ -1,6 +1,6 @@
 # Retinex-3C-Refinement-Tapetum-Common
 
-Shared immutable, explicitly referenced implementation for the three independent RGB, Spatial and RGB-Spatial experiment entry points. They do not consume each other's trained weights. Reference: [Retinex-3C-Refinement](../Retinex-3C-Refinement/README.md). Previous historical 5.3.1–3 runtime `swap_previous.py` preserved exactly, SHA-256 9e4b4a960a607d664cef2cd9dad9ca623a1957ec00593b9c1fa81cd0c7094b63.
+Shared immutable, explicitly referenced implementation for the three independent RGB, Spatial and RGB-Spatial experiment entry points. They do not consume each other's trained weights. Reference: [Retinex-3C-Refinement](../../RetinexNet-3C-Refinement/README.md). Previous historical 5.3.1–3 runtime `swap_previous.py` preserved exactly, SHA-256 9e4b4a960a607d664cef2cd9dad9ca623a1957ec00593b9c1fa81cd0c7094b63.
 
 ## Changes from previous run
 `swap_stable.py`:
@@ -11,3 +11,21 @@ Shared immutable, explicitly referenced implementation for the three independent
 - `comparison.py`: dedicated read-only comparison of completed same-dataset, same-provenance results, excluding incomparable timing measures.
 
 Every direct change is bracketed by START/END — Changed by Murat Delen, Title and Description (with previous lines retained as comments in the modified block). The frozen source and loss definitions are unmodified. A synthetic regression tests a final output clipping case, separate active gradients and frozen refiner weights. Run `python -m unittest test_stable` in this folder. Real training and test are still required.
+
+<!-- TRAINING-LOSS-STANDARD -->
+## Training losses, active networks and optimization
+
+RGB: signed RGB attention only; Spatial: darkness-gated spatial gain only; RGB-Spatial: both. Frozen 3C DecomNet and Wiener refiner are retained; Tapetum replaces RelightNet. Frozen weights are not updated. Adam default LR 0.0001, gradient clipping 1.0; training loss uses pre-clamp residual sum. No GAN/discriminator.
+
+| Loss / function | Weight | Purpose | Source |
+|---|---:|---|---|
+| charbonnier_loss | 1.0 | Robust L1-like pixel error. | [`losses.py`:29](Reference/losses.py#L29) |
+| ssim_loss | 0.35 | Structural similarity loss, 1 − SSIM. | [`losses.py`:46](Reference/losses.py#L46) |
+| chroma_consistency_loss | 0.12 | Matches RGB chromaticity to the target. | [`losses.py`:83](Reference/losses.py#L83) |
+| luminance-charbonnier | 1.0 | Charbonnier error on luminance. | [`losses.py`:29](Reference/losses.py#L29) |
+| luminance-ssim | 0.35 | Structural similarity of luminance. | [`losses.py`:46](Reference/losses.py#L46) |
+| illumination_smoothness_loss | 0.06 | Edge-aware illumination smoothness. | [`losses.py`:163](Reference/losses.py#L163) |
+
+RGB suggested defaults are the first three terms; Spatial the last three; Both can combine them. CLI `--losses` explicitly requires selected terms and weights; all six are not compulsory in every run. Actual weights are recorded in the protocol. The legacy swap engine accepts only these six keys, even though the common pipeline exposes more.
+
+Defaults: [`tapetum_pipeline.py`:41](tapetum_pipeline.py#L41); objective: [`tapetum_pipeline.py`:75](tapetum_pipeline.py#L75); active networks: [`swap_stable.py`:42](swap_stable.py#L42); correction: [`swap_stable.py`:48](swap_stable.py#L48).
