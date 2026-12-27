@@ -97,14 +97,45 @@ def show(catalog=None):
     if 'mode' in downloaded:widgets['mode']=W.Dropdown(value=downloaded['mode'],options=['Test','Result'],description='Çalışma türü',style=style)
     for key,title in [('save_to_drive','Drive’a kaydet'),('resume','Eğitime devam et'),('overwrite','Üzerine yaz'),('backup','Eskisini yedekle'),('auto_test','Eğitimden sonra test')]:
         if key in downloaded:widgets[key]=W.Checkbox(value=downloaded[key],description=title,indent=False)
-    if 'metrics' in downloaded:widgets['metrics']=W.SelectMultiple(options=METRICS,value=tuple(k for k in METRICS if k in downloaded['metrics']),description='Metrikler',rows=7,layout=layout,style=style)
+    # Future scalar standards render by value type; only models explicitly
+    # binding the corresponding key consume it.
+    for key,v in downloaded.items():
+        if key in widgets or key=='metrics':continue
+        if type(v) is bool:widgets[key]=W.Checkbox(value=v,description=key,indent=False)
+        elif type(v) is int:widgets[key]=W.IntText(value=v,description=key,style=style)
+        elif type(v) is float:widgets[key]=W.FloatText(value=v,description=key,style=style)
+        elif type(v) is str:widgets[key]=W.Text(value=v,description=key,style=style,layout=layout)
+    metric_checks={};metric_panel=[]
+    if 'metrics' in downloaded:
+        labels={'psnr':'PSNR','ssim':'SSIM','lpips':'LPIPS','niqe':'NIQE','brisque':'BRISQUE','pi':'PI','loe':'LOE','reflectance-noise':'Yansıma gürültüsü','illumination-noise':'Aydınlatma gürültüsü','relit-noise':'İyileştirilmiş aydınlatma gürültüsü','enhanced-noise':'Son görüntü gürültüsü','performance':'Performans (parametre, süre, FPS)','visual':'Görsel karşılaştırma'}
+        metric_checks={k:W.Checkbox(value=k in downloaded['metrics'],description=labels[k],indent=False,layout=W.Layout(width='95%')) for k in METRICS}
+        remembered={k:metric_checks[k].value for k in FULL}
+        def reference_state(_=None):
+            paired=modes.get(widgets['test_dataset'].value,False) if 'test_dataset' in widgets else True
+            for k in FULL:
+                w=metric_checks[k]
+                if not paired and not w.disabled:remembered[k]=w.value
+                if paired and w.disabled:w.value=remembered[k]
+                w.disabled=not paired
+                if not paired:w.value=False
+        if 'test_dataset' in widgets:widgets['test_dataset'].observe(reference_state,names='value')
+        reference_state()
+        all_btn=W.Button(description='Tüm uygun metrikler')
+        none_btn=W.Button(description='Seçimleri temizle')
+        def set_metrics(value):
+            for k,w in metric_checks.items():
+                if not w.disabled:w.value=value
+                if k in FULL:remembered[k]=value
+        all_btn.on_click(lambda _:set_metrics(True));none_btn.on_click(lambda _:set_metrics(False))
+        metric_panel=[W.HTML('<h4>Metrikler</h4>'),W.HBox([all_btn,none_btn]),W.HTML('<b>Referanslı</b>'),W.VBox([metric_checks[k] for k in ('psnr','ssim','lpips')]),W.HTML('<b>Referanssız</b>'),W.VBox([metric_checks[k] for k in ('niqe','brisque','pi','loe')]),W.HTML('<b>Gürültü ve performans</b>'),W.VBox([metric_checks[k] for k in METRICS[7:]])]
     started=W.Button(description='Tümüne uygula',button_style='success',layout=W.Layout(width='300px'));log=W.Output()
     def start(_):
         with log:
             clear_output(wait=True);started.disabled=True
             try:
                 fresh=copy.deepcopy(downloaded)
-                for k,w in widgets.items():fresh[k]=list(w.value) if k=='metrics' else w.value
+                for k,w in widgets.items():fresh[k]=w.value
+                if metric_checks:fresh['metrics']=[k for k,w in metric_checks.items() if w.value and not w.disabled]+[k for k in downloaded['metrics'] if k not in METRICS]
                 errors=apply(fresh)
                 sha=hashlib.sha256(PATH.read_bytes()).hexdigest()
                 print('Uygulanan standartlar:',json.dumps(fresh,ensure_ascii=False,indent=2))
@@ -115,4 +146,4 @@ def show(catalog=None):
             except Exception as e:print('Standartlar uygulanamadı:',e)
             finally:started.disabled=False
     started.on_click(start)
-    display(W.VBox([W.HTML('<h3>Ortak standartlar — application/standards.json</h3>'),W.HTML('GitHub standartları; değiştirip Tümüne uygula seçtiğinde Colab application/standards.json güncellenir. Her model yalnız desteklediği alanları alır.'),*widgets.values(),started,log]))
+    display(W.VBox([W.HTML('<h3>Ortak standartlar — application/standards.json</h3>'),W.HTML('GitHub standartları; değiştirip Tümüne uygula seçtiğinde Colab application/standards.json güncellenir. Her model yalnız desteklediği alanları alır.'),*widgets.values(),*metric_panel,started,log]))
