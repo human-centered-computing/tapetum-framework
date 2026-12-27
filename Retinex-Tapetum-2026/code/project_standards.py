@@ -13,7 +13,14 @@ _callbacks={}
 
 def validate(doc):
     if not isinstance(doc,dict) or doc.get('schema_version')!=1 or not isinstance(doc.get('defaults'),dict):raise ValueError('Unsupported standards schema')
+    fields=doc.get('fields',{})
+    if not isinstance(fields,dict):raise ValueError('Invalid field definitions')
+    for key,field in fields.items():
+        if not isinstance(field,dict) or field.get('control') not in ('textbox','combobox','checkbox','checkbox_group'):raise ValueError('Invalid control: '+key)
     d=copy.deepcopy(doc['defaults'])
+    if isinstance(d.get('metrics'),dict):
+        if any(type(k) is not str or type(v) is not bool for k,v in d['metrics'].items()):raise ValueError('Invalid metric flags')
+        d['metrics']=[k for k,v in d['metrics'].items() if v]
     for key in ('epochs','batch','crop'):
         if key in d and (type(d[key]) is not int or d[key]<1):raise ValueError('Invalid '+key)
     if 'seed' in d and (type(d['seed']) is not int or not 0<=d['seed']<2**32):raise ValueError('Invalid seed')
@@ -41,9 +48,18 @@ def current():
     return values
 
 def save_local(values):
-    validated=validate({'schema_version':1,'defaults':values})
+    prior=json.loads(PATH.read_text()) if PATH.is_file() else {'schema_version':1}
+    fields=prior.get('fields',{})
+    validated=validate({'schema_version':1,'fields':fields,'defaults':values})
+    if 'metrics' in validated:
+        choices=fields.get('metrics',{}).get('options',[])
+        previous=prior.get('defaults',{}).get('metrics',{})
+        keys=list(dict.fromkeys([*METRICS,*[x['key'] for x in choices if isinstance(x,dict) and 'key' in x],*list(previous),*validated['metrics']]))
+        selected=set(validated['metrics'])
+        validated['metrics']={k:k in selected for k in keys}
     PATH.parent.mkdir(parents=True,exist_ok=True)
-    raw=(json.dumps({'schema_version':1,'defaults':validated},ensure_ascii=False,indent=2)+'\n').encode()
+    doc={'schema_version':1,'fields':fields,'defaults':validated}
+    raw=(json.dumps(doc,ensure_ascii=False,indent=2)+'\n').encode()
     tmp=PATH.with_suffix('.json.partial');tmp.write_bytes(raw);tmp.replace(PATH)
     return hashlib.sha256(raw).hexdigest()
 
@@ -85,49 +101,52 @@ def show(catalog=None):
         if mode=='paired':modes[key]=True
         elif mode in ('unpaired','no_reference','no-reference','unpaired_rgb','unpaired-rgb','reference-free'):modes[key]=False
     layout=W.Layout(width='95%');style={'description_width':'initial'}
-    widgets={}
-    for key in ('train_dataset','test_dataset'):
-        opts=[k for k in modes if key=='test_dataset' or modes[k]]
-        if key in downloaded:
-            val=downloaded[key]
-            if val not in opts:raise ValueError('Standard dataset unavailable: '+val)
-            widgets[key]=W.Dropdown(options=opts,value=val,description=key,layout=layout,style=style)
-    for key in ('epochs','batch','crop','seed'):
-        if key in downloaded:widgets[key]=W.IntText(value=downloaded[key],description=key,style=style)
-    if 'mode' in downloaded:widgets['mode']=W.Dropdown(value=downloaded['mode'],options=['Test','Result'],description='Çalışma türü',style=style)
-    for key,title in [('save_to_drive','Drive’a kaydet'),('resume','Eğitime devam et'),('overwrite','Üzerine yaz'),('backup','Eskisini yedekle'),('auto_test','Eğitimden sonra test')]:
-        if key in downloaded:widgets[key]=W.Checkbox(value=downloaded[key],description=title,indent=False)
-    # Future scalar standards render by value type; only models explicitly
-    # binding the corresponding key consume it.
+    fields=json.loads(PATH.read_text()).get('fields',{})
+    widgets={};groups={};group_panels=[]
     for key,v in downloaded.items():
-        if key in widgets or key=='metrics':continue
-        if type(v) is bool:widgets[key]=W.Checkbox(value=v,description=key,indent=False)
-        elif type(v) is int:widgets[key]=W.IntText(value=v,description=key,style=style)
-        elif type(v) is float:widgets[key]=W.FloatText(value=v,description=key,style=style)
-        elif type(v) is str:widgets[key]=W.Text(value=v,description=key,style=style,layout=layout)
-    metric_checks={};metric_panel=[]
-    if 'metrics' in downloaded:
-        labels={'psnr':'PSNR','ssim':'SSIM','lpips':'LPIPS','niqe':'NIQE','brisque':'BRISQUE','pi':'PI','loe':'LOE','reflectance-noise':'Yansıma gürültüsü','illumination-noise':'Aydınlatma gürültüsü','relit-noise':'İyileştirilmiş aydınlatma gürültüsü','enhanced-noise':'Son görüntü gürültüsü','performance':'Performans (parametre, süre, FPS)','visual':'Görsel karşılaştırma'}
-        metric_checks={k:W.Checkbox(value=k in downloaded['metrics'],description=labels[k],indent=False,layout=W.Layout(width='95%')) for k in METRICS}
-        remembered={k:metric_checks[k].value for k in FULL}
-        def reference_state(_=None):
-            paired=modes.get(widgets['test_dataset'].value,False) if 'test_dataset' in widgets else True
-            for k in FULL:
-                w=metric_checks[k]
-                if not paired and not w.disabled:remembered[k]=w.value
-                if paired and w.disabled:w.value=remembered[k]
-                w.disabled=not paired
-                if not paired:w.value=False
-        if 'test_dataset' in widgets:widgets['test_dataset'].observe(reference_state,names='value')
-        reference_state()
-        all_btn=W.Button(description='Tüm uygun metrikler')
-        none_btn=W.Button(description='Seçimleri temizle')
-        def set_metrics(value):
-            for k,w in metric_checks.items():
-                if not w.disabled:w.value=value
-                if k in FULL:remembered[k]=value
-        all_btn.on_click(lambda _:set_metrics(True));none_btn.on_click(lambda _:set_metrics(False))
-        metric_panel=[W.HTML('<h4>Metrikler</h4>'),W.HBox([all_btn,none_btn]),W.HTML('<b>Referanslı</b>'),W.VBox([metric_checks[k] for k in ('psnr','ssim','lpips')]),W.HTML('<b>Referanssız</b>'),W.VBox([metric_checks[k] for k in ('niqe','brisque','pi','loe')]),W.HTML('<b>Gürültü ve performans</b>'),W.VBox([metric_checks[k] for k in METRICS[7:]])]
+        spec=fields.get(key,{})
+        control=spec.get('control') or ('checkbox' if type(v) is bool else 'textbox')
+        label=spec.get('label',key)
+        if control=='combobox':
+            src=spec.get('options_from')
+            opts=[k for k in modes if modes[k]] if src=='paired_datasets' else list(modes) if src=='all_datasets' else spec.get('options',[])
+            if v not in opts:raise ValueError('Current standard not in choices: '+key)
+            widgets[key]=W.Dropdown(options=opts,value=v,description=label,layout=layout,style=style)
+        elif control=='checkbox':
+            if type(v) is not bool:raise ValueError('Checkbox requires boolean: '+key)
+            widgets[key]=W.Checkbox(value=v,description=label,indent=False)
+        elif control=='textbox':
+            cls=W.IntText if type(v) is int else W.FloatText if type(v) is float else W.Text if type(v) is str else None
+            if cls is None:raise ValueError('Textbox requires scalar: '+key)
+            widgets[key]=cls(value=v,description=label,style=style,layout=layout)
+        elif control=='checkbox_group':
+            options=spec.get('options',[])
+            selected=set(v if isinstance(v,list) else [k for k,x in v.items() if x])
+            checks={item['key']:W.Checkbox(value=item['key'] in selected,description=item.get('label',item['key']),indent=False,layout=layout) for item in options}
+            if len(checks)!=len(options):raise ValueError('Duplicate choice: '+key)
+            groups[key]=(checks,options)
+            reference_keys={item['key'] for item in options if item.get('requires_reference')}
+            remembered={k:checks[k].value for k in reference_keys}
+            def reference_state(_=None,checks=checks,reference_keys=reference_keys,remembered=remembered):
+                paired=modes.get(widgets['test_dataset'].value,False) if 'test_dataset' in widgets else True
+                for k in reference_keys:
+                    w=checks[k]
+                    if not paired and not w.disabled:remembered[k]=w.value
+                    if paired and w.disabled:w.value=remembered[k]
+                    w.disabled=not paired
+                    if not paired:w.value=False
+            if 'test_dataset' in widgets:widgets['test_dataset'].observe(reference_state,names='value')
+            reference_state()
+            all_btn=W.Button(description='Tüm uygun seçenekler');none_btn=W.Button(description='Seçimleri temizle')
+            def set_choices(value,checks=checks,reference_keys=reference_keys,remembered=remembered):
+                for k,w in checks.items():
+                    if not w.disabled:w.value=value
+                    if k in reference_keys:remembered[k]=value
+            all_btn.on_click(lambda _, fn=set_choices:fn(True));none_btn.on_click(lambda _,fn=set_choices:fn(False))
+            group_panels.extend([W.HTML('<h4>'+label+'</h4>'),W.HBox([all_btn,none_btn])])
+            sections=list(dict.fromkeys(i.get('group','Seçenekler') for i in options))
+            for section in sections:
+                group_panels.extend([W.HTML('<b>'+section+'</b>'),W.VBox([checks[i['key']] for i in options if i.get('group','Seçenekler')==section])])
     started=W.Button(description='Tümüne uygula',button_style='success',layout=W.Layout(width='300px'));log=W.Output()
     def start(_):
         with log:
@@ -135,10 +154,12 @@ def show(catalog=None):
             try:
                 fresh=copy.deepcopy(downloaded)
                 for k,w in widgets.items():fresh[k]=w.value
-                if metric_checks:fresh['metrics']=[k for k,w in metric_checks.items() if w.value and not w.disabled]+[k for k in downloaded['metrics'] if k not in METRICS]
+                for key,(checks,options) in groups.items():
+                    if key=='metrics':fresh[key]=[k for k,w in checks.items() if w.value and not w.disabled]+[k for k in downloaded[key] if k not in checks]
+                    else:fresh[key]={k:w.value and not w.disabled for k,w in checks.items()}
                 errors=apply(fresh)
                 sha=hashlib.sha256(PATH.read_bytes()).hexdigest()
-                print('Uygulanan standartlar:',json.dumps(fresh,ensure_ascii=False,indent=2))
+                print('Uygulanan standartlar (kaydedilen JSON):',PATH.read_text())
                 print('Colab application/standards.json SHA-256:',sha)
                 print('Hazır modeller:',', '.join(_callbacks) or 'Modeller açıldığında bu değerleri alacak.')
                 if errors:print('Uygulanamayan modeller:',errors)
@@ -146,4 +167,4 @@ def show(catalog=None):
             except Exception as e:print('Standartlar uygulanamadı:',e)
             finally:started.disabled=False
     started.on_click(start)
-    display(W.VBox([W.HTML('<h3>Ortak standartlar — application/standards.json</h3>'),W.HTML('GitHub standartları; değiştirip Tümüne uygula seçtiğinde Colab application/standards.json güncellenir. Her model yalnız desteklediği alanları alır.'),*widgets.values(),*metric_panel,started,log]))
+    display(W.VBox([W.HTML('<h3>Ortak standartlar — application/standards.json</h3>'),W.HTML('GitHub standartları; değiştirip Tümüne uygula seçtiğinde Colab application/standards.json güncellenir. Her model yalnız desteklediği alanları alır.'),*widgets.values(),*group_panels,started,log]))
