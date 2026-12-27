@@ -1,0 +1,12 @@
+"""Independent RGB attention experiment; no training on import."""
+# START — Changed by Murat Delen
+# Title: RGB attention experiment
+# Description: Replace RelightNet with the signed RGB attention branch. The spatial gain is fixed; spatial weights are not trained. Keep 3C DecomNet and Wiener refinement fixed.
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Common"))
+from launcher import main
+
+if __name__ == "__main__":
+    main("rgb")
+# END — Changed by Murat Delen

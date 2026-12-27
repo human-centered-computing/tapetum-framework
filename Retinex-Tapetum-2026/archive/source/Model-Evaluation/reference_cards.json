@@ -1,0 +1,1262 @@
+{
+  "schema_version": 1,
+  "verified_date": "2026-12-27",
+  "notes": "Source facts and published metrics only. Author-reported and independently published competitor rows are different provenance. No current project metrics are invented. Blank/absent metrics mean not verified. Official checkpoint links locate author releases; artifact bytes and current Colab execution have not been verified. Pinned repository heads are release snapshots, not automatically the exact historical paper training commit. Unpublished historical project measurements are loaded separately from the user's Drive.",
+  "models": {
+    "RetinexNet": {
+      "paper": {
+        "title": "Deep Retinex Decomposition for Low-Light Enhancement",
+        "authors": "Chen Wei, Wenjing Wang, Wenhan Yang, Jiaying Liu",
+        "venue": "BMVC 2018",
+        "url": "https://arxiv.org/abs/1808.04560",
+        "full_text": "https://www.icst.pku.edu.cn/struct/Pub%20Files/2018/chen_bmvc18.pdf"
+      },
+      "repository": {
+        "url": "https://github.com/weichen582/RetinexNet",
+        "revision": "fdc15ebc179209d17c77371a825df351a5be3ff5",
+        "revision_url": "https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5",
+        "license": "MIT"
+      },
+      "architecture": "TensorFlow decomposition into RGB reflectance and single-channel illumination; subsequent multiscale illumination adjustment reconstructs output. Paper also describes optional illumination-aware BM3D denoising; distinguish paper from released native code.",
+      "official_checkpoint": {
+        "status": "author_repository",
+        "url": "https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5/model",
+        "verification": "Official repository filename and blob metadata or author model-hub LFS hash metadata verified; actual downloaded bytes must be verified before running.",
+        "git_blobs": {
+          "model/Decom/RetinexNet-tensorflow.data-00000-of-00001": "5baa91f45280cd797d3ddb67481574f7097e4889",
+          "model/Decom/RetinexNet-tensorflow.index": "d87517ac5fa3e667efdb874203204426f32c90a4",
+          "model/Decom/RetinexNet-tensorflow.meta": "f183d1e15459c9b68dac0be29f95e7d540d6f3d8",
+          "model/Relight/RetinexNet-tensorflow.data-00000-of-00001": "b8a3f39b87650de88f74ffe8d52dfbbdcc406bf4",
+          "model/Relight/RetinexNet-tensorflow.index": "0c4422b5e7d52584c9faa4d531e4612e26d69f9d",
+          "model/Relight/RetinexNet-tensorflow.meta": "750ccee6072cb08949374024c6ea3c122d52f4e3",
+          "model/Decom/checkpoint": "98c7b7ec01080c80958cb0988e3ea65072ef0e65",
+          "model/Relight/checkpoint": "98c7b7ec01080c80958cb0988e3ea65072ef0e65"
+        }
+      },
+      "original_settings": {
+        "framework": "TensorFlow >=1.5 (author README)",
+        "release": {
+          "epochs": 100,
+          "batch_size": 16,
+          "patch_size": 48,
+          "learning_rate": 0.001,
+          "eval_every_epoch": 20,
+          "optimizer": "Adam"
+        },
+        "paper": {
+          "batch_size": 16,
+          "patch_size": 96,
+          "optimizer_as_reported": "SGD",
+          "lambda_ir": 0.001,
+          "lambda_is": 0.1,
+          "lambda_g": 10,
+          "real_training_pairs": 485,
+          "synthetic_training_pairs": 1000,
+          "test_pairs": 15
+        },
+        "source_url": "https://github.com/weichen582/RetinexNet#training-usage"
+      },
+      "datasets": [
+        "LOL-v1, 485 real train /15 evaluation, 1000 synthetic RAISE training pairs",
+        "LIME, MEF, DICM natural-image qualitative evaluation in original paper"
+      ],
+      "published_results": [
+        {
+          "dataset": "LOL-v1",
+          "metrics": {
+            "PSNR": 16.77,
+            "SSIM": 0.56
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LOL-v2 / Real_captured",
+          "metrics": {
+            "PSNR": 15.47,
+            "SSIM": 0.567
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LOL-v2 / Synthetic",
+          "metrics": {
+            "PSNR": 17.13,
+            "SSIM": 0.798
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "SID",
+          "metrics": {
+            "PSNR": 16.48,
+            "SSIM": 0.578
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "SMID",
+          "metrics": {
+            "PSNR": 22.83,
+            "SSIM": 0.684
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "SDSD indoor",
+          "metrics": {
+            "PSNR": 20.84,
+            "SSIM": 0.617
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "SDSD outdoor",
+          "metrics": {
+            "PSNR": 20.96,
+            "SSIM": 0.629
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LOL-v1",
+          "metrics": {
+            "PSNR": 16.774,
+            "SSIM": 0.5594,
+            "LOE": 1712.6,
+            "LOE_ref": 2084.8,
+            "NIQE": 9.7289,
+            "DeltaE": 15.8936
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV author's LOL protocol, Table 1. Competitor RetinexNet evaluated by KinD++ authors; paper 460 real and 240 synthetic training pairs. NIQE uses the authors' retrained natural-image statistics.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LIME excluding #6",
+          "metrics": {
+            "NIQE": 3.7644
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LIME #6 only",
+          "metrics": {
+            "NIQE": 15.1991
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "NPE",
+          "metrics": {
+            "NIQE": 4.0676
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "MEF",
+          "metrics": {
+            "NIQE": 5.0047
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "DICM",
+          "metrics": {
+            "NIQE": 4.712
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LOL (100 test pairs, RUAS protocol)",
+          "metrics": {
+            "PSNR": 13.096,
+            "SSIM": 0.429,
+            "LPIPS": 0.864
+          },
+          "source_url": "https://openaccess.thecvf.com/content/CVPR2021/papers/Liu_Retinex-Inspired_Unrolling_With_Cooperative_Prior_Architecture_Search_for_Low-Light_Image_CVPR_2021_paper.pdf",
+          "protocol": "RUAS CVPR Table 1, paper states 689 training/search pairs and 100 sampled test pairs for LOL, not eval15. MIT test uses 100 pairs and 500 low-light training images.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "SICE Part2",
+          "metrics": {
+            "PSNR": 15.99,
+            "SSIM": 0.53,
+            "MAE": 104.81
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 2, SICE Part2 subset; PSNR/SSIM plus MAE on authors' scale, not necessarily same aggregation as this project's MAE.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "NPE",
+          "metrics": {
+            "US": 3.3,
+            "PI": 3.18
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LIME",
+          "metrics": {
+            "US": 2.32,
+            "PI": 3.08
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "MEF",
+          "metrics": {
+            "US": 2.8,
+            "PI": 2.86
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "DICM",
+          "metrics": {
+            "US": 2.88,
+            "PI": 3.24
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "VV",
+          "metrics": {
+            "US": 1.96,
+            "PI": 2.95
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "All 202 images (authors' average)",
+          "metrics": {
+            "US": 2.58,
+            "PI": 3.06
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        }
+      ],
+      "notes": [
+        "The original BMVC paper §4 reports visual comparisons, not directly tabulated PSNR/SSIM/LPIPS scores. Later independent papers provide numerical competitor results; do not misattribute them to Wei et al.",
+        "The author README release recipe differs from the paper recipe; record both. Our 3C modification is a different model, not the published RetinexNet."
+      ],
+      "notes_tr": "BMVC makalesi görsel değerlendirme sunar; aşağıdaki sayısal RetinexNet değerleri daha sonraki bağımsız karşılaştırma tablolarından alınmıştır. Orijinal tek kanallı aydınlatma korunur."
+    },
+    "KinD++": {
+      "paper": {
+        "title": "Beyond Brightening Low-light Images",
+        "authors": "Yonghua Zhang, Xiaojie Guo, Jiayi Ma, Wei Liu, Jiawan Zhang",
+        "venue": "IJCV 2021",
+        "url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+        "predecessor": "https://doi.org/10.1145/3343031.3350926"
+      },
+      "repository": {
+        "url": "https://github.com/zhangyhuaee/KinD_plus",
+        "revision": "6e50ecdbf092420276bf4cf18f7343110b20e17f",
+        "revision_url": "https://github.com/zhangyhuaee/KinD_plus/tree/6e50ecdbf092420276bf4cf18f7343110b20e17f",
+        "predecessor": "https://github.com/zhangyhuaee/KinD"
+      },
+      "architecture": "Retinex decomposition, reflectance restoration using multi-scale illumination attention (MSIA), and controllable illumination adjustment. This is KinD++, not the earlier KinD.",
+      "official_checkpoint": {
+        "status": "author_download",
+        "url": "https://drive.google.com/file/d/1RuW6fgkDEQ6v9GMlcWgtWiGglew6jplO/view",
+        "verification": "Archive linked directly by authors' README; downloaded payload not checked.",
+        "expected_directories": [
+          "checkpoint/decom_model",
+          "checkpoint/illu_model",
+          "checkpoint/restoration_model"
+        ]
+      },
+      "original_settings": {
+        "framework": "TensorFlow >=2.0 compatibility (released README)",
+        "paper": {
+          "batch_size": 10,
+          "patch_size": 48,
+          "optimizer": "Adam",
+          "real_training_pairs": 460,
+          "synthetic_training_pairs": 240
+        },
+        "release_training_data": "README mentions rearranged LOL plus all-zero pairs and 260 synthetic pairs; this description differs from the paper.",
+        "inference": {
+          "paired_script": "evaluate_LOLdataset.py",
+          "reference_assisted": true,
+          "unpaired_script": "evaluate.py",
+          "require_calibrated_fixed_ratio_for_input_only": true
+        },
+        "source_url": "https://github.com/zhangyhuaee/KinD_plus/blob/master/evaluate_LOLdataset.py"
+      },
+      "datasets": [
+        "LOL-v1",
+        "LIME, NPE, MEF, DICM (unpaired)",
+        "MIT-Adobe FiveK",
+        "SICE (paper evaluation)"
+      ],
+      "published_results": [
+        {
+          "dataset": "LOL",
+          "metrics": {
+            "PSNR": 21.3003,
+            "SSIM": 0.8226,
+            "LOE": 849.6,
+            "LOE_ref": 776.2,
+            "NIQE": 3.8807,
+            "DeltaE": 8.7425
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV author's LOL protocol, Table 1. Paired target-assisted adjustment in released evaluation_LOLdataset.py; paper 460 real and 240 synthetic training pairs. NIQE uses the authors' retrained natural-image statistics.",
+          "source_type": "own_paper",
+          "target_assisted": true
+        },
+        {
+          "dataset": "LIME excluding #6",
+          "metrics": {
+            "NIQE": 2.9807
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "LIME #6 only",
+          "metrics": {
+            "NIQE": 9.4144
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "NPE",
+          "metrics": {
+            "NIQE": 3.1466
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "MEF",
+          "metrics": {
+            "NIQE": 3.2116
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "DICM",
+          "metrics": {
+            "NIQE": 2.8768
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "MIT-Adobe FiveK (original KinD++ weights)",
+          "metrics": {
+            "PSNR": 20.4966,
+            "SSIM": 0.7357,
+            "LOE": 659.2,
+            "LOE_ref": 747.6,
+            "NIQE": 3.7934,
+            "DeltaE": 10.131
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "Table 4, non-retrained KinD++. Authors' protocol; do not combine with the retrained row.",
+          "source_type": "own_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "MIT-Adobe FiveK (retrained)",
+          "metrics": {
+            "PSNR": 21.9916,
+            "SSIM": 0.801,
+            "LOE": 562.3,
+            "LOE_ref": 641.2,
+            "NIQE": 3.5117,
+            "DeltaE": 8.6326
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "Table 4, KinD++(R), retrained on FiveK.",
+          "source_type": "own_paper",
+          "target_assisted": null
+        }
+      ],
+      "notes": [
+        "Paper and repository training-set descriptions differ. The released paired LOL script derives exposure and reflectance ratios using the high image. Do not use target assistance in the custom input-only protocol; choose a fixed ratio from validation, not test.",
+        "Paper's NIQE feature distribution is adapted using 100 extra PIRM natural images; do not equate these NIQE values with another implementation.",
+        "Input-referenced LOE rewards no enhancement (zero error). LOE_ref uses the normal-light target and can only be computed on paired datasets."
+      ],
+      "notes_tr": "KinD++ eşli değerlendirme kodu normal ışıklı hedefin aydınlatma ve yansıma bilgisiyle oran hesaplar. Özgün protokol ayrı etiketlenmeli, özel adil karşılaştırmada test referansı kullanılmamalıdır. NIQE modelinin farkı ve LOE/LOE_ref ayrımı kaydedilmelidir."
+    },
+    "URetinex-Net++": {
+      "paper": {
+        "title": "Interpretable Optimization-Inspired Unfolding Network for Low-Light Image Enhancement",
+        "authors": "Wenhui Wu, Jian Weng, Pingping Zhang, Xu Wang, Wenhan Yang, Jianmin Jiang",
+        "venue": "IEEE TPAMI 2025",
+        "url": "https://doi.org/10.1109/TPAMI.2024.3524538",
+        "abstract": "https://pubmed.ncbi.nlm.nih.gov/40030787/"
+      },
+      "repository": {
+        "url": "https://github.com/AndersonYong/URetinex-Net-PLUS",
+        "revision": "94926c252a1d077504b12160ef7fb66ea1c10476",
+        "revision_url": "https://github.com/AndersonYong/URetinex-Net-PLUS/tree/94926c252a1d077504b12160ef7fb66ea1c10476",
+        "predecessor": "https://github.com/AndersonYong/URetinex-Net",
+        "license": "Non-commercial only per author README"
+      },
+      "architecture": "Learnable Retinex unfolding with implicit priors, initialization, iterative optimization and adjustment. The ++ extension adds cross-stage fusion for color restoration.",
+      "official_checkpoint": {
+        "status": "author_repository",
+        "url": "https://github.com/AndersonYong/URetinex-Net-PLUS/tree/94926c252a1d077504b12160ef7fb66ea1c10476/pretrained_model",
+        "expected_paths": [
+          "pretrained_model/decom/decom_low_light.pth",
+          "pretrained_model/decom/decom_high_light.pth",
+          "pretrained_model/unfolding/unfolding_model.pth",
+          "pretrained_model/fusion_enhance/fusion.pth"
+        ],
+        "verification": "Official repository filename and blob metadata or author model-hub LFS hash metadata verified; actual downloaded bytes must be verified before running.",
+        "git_blobs": {
+          "pretrained_model/decom/decom_high_light.pth": "aace5113d25c2814d8ed7549cc67f151f320203c",
+          "pretrained_model/decom/decom_low_light.pth": "fd34634ddfcb1f4626f5dd6cced0195afc837b20",
+          "pretrained_model/unfolding/unfolding_model.pth": "038fdc381a953cd36b99519679941d3577d2f4c7",
+          "pretrained_model/fusion_enhance/fusion.pth": "616efc09caa63a1dbd6e8fa7f6d60074f1889554"
+        }
+      },
+      "original_settings": {
+        "framework": "Python 3.7.6, PyTorch 1.4.0, torchvision 0.5.0",
+        "decomposition": {
+          "patch_size": 48,
+          "batch_size": 4,
+          "epochs_low": 2000,
+          "epochs_high": 300
+        },
+        "subsequent_stages": [
+          "Unfolding optimization with pretrained frozen decomposition",
+          "Learned adjustment/fusion"
+        ],
+        "inference": {
+          "ratio": null,
+          "reference_assisted": true,
+          "require_fixed_ratio_for_input_only": true
+        },
+        "source_url": "https://github.com/AndersonYong/URetinex-Net-PLUS/blob/main/test.py"
+      },
+      "datasets": [
+        "LOL (official repository evaluation)",
+        "DARK FACE (script supports fixed-ratio evaluation; no paper numerical row verified)"
+      ],
+      "published_results": [
+        {
+          "dataset": "LOL",
+          "metrics": {
+            "MAE": 0.0589,
+            "SSIM": 0.8411,
+            "PSNR": 23.826,
+            "LPIPS_COS": 1.2115,
+            "LPIPS": 0.2311,
+            "DISTS": 0.1015
+          },
+          "source_url": "https://github.com/AndersonYong/URetinex-Net-PLUS#evaluate",
+          "protocol": "Authors' README states exact match to paper. Official default paired test uses target-derived illumination ratio when ratio=None; exact test manifest must be verified.",
+          "source_type": "author_repository",
+          "target_assisted": true
+        }
+      ],
+      "notes": [
+        "Original URetinex-Net CVPR 2022 is distinct from the ++ variant. Do not substitute results or weights.",
+        "The author test.py uses target normal-light illumination to compute the gain when ratio=None; for unpaired or common input-only comparisons a fixed ratio selected before test is required. This must be a separate result.",
+        "Full TPAMI numerical tables not accessible in the verified public source; only author repository evaluation row entered."
+      ],
+      "notes_tr": "URetinex-Net++ özgün testinde ratio=None olduğunda normal ışıklı referans görüntüsü kullanılır. Özel adil kıyaslamada hedefi görmeden, önceden belirlenen oran ile çalıştırılır. Makale tablosu yerine yazarın doğrulanmış GitHub sonuç satırı kullanılmıştır."
+    },
+    "RetinexFormer": {
+      "paper": {
+        "title": "Retinexformer: One-stage Retinex-based Transformer for Low-light Image Enhancement",
+        "authors": "Yuanhao Cai, Hao Bian, Jing Lin, Haoqian Wang, Radu Timofte, Yulun Zhang",
+        "venue": "ICCV 2023",
+        "url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf"
+      },
+      "repository": {
+        "url": "https://github.com/caiyuanhao1998/Retinexformer",
+        "revision": "3b985f9be3e5c0204fd83f559e4aea7b643237c1",
+        "revision_url": "https://github.com/caiyuanhao1998/Retinexformer/tree/3b985f9be3e5c0204fd83f559e4aea7b643237c1"
+      },
+      "architecture": "One-stage illumination-guided Transformer for enhancement and restoration.",
+      "official_checkpoint": {
+        "status": "author_download",
+        "url": "https://huggingface.co/CaiYuanhao/Retinexformer",
+        "expected_paths": [
+          "LOL_v1.pth",
+          "LOL_v2_real.pth",
+          "LOL_v2_synthetic.pth",
+          "SID.pth",
+          "SMID.pth",
+          "SDSD_indoor.pth",
+          "SDSD_outdoor.pth",
+          "FiveK.pth"
+        ],
+        "verification": "Official repository filename and blob metadata or author model-hub LFS hash metadata verified; actual downloaded bytes must be verified before running.",
+        "lfs_sha256": {
+          "LOL_v1.pth": "9b4810dc51322fab70be8658ee0ad1df64a54aa814497b7849767baa2ff32cd1",
+          "LOL_v2_real.pth": "539bd16c4da6179e45616329f249c4672951b1045193428e1d042c50d4b65a0b",
+          "LOL_v2_synthetic.pth": "2f793853c6b1ba0b4a3ff12b7b10f0f2c851eaefda1006437eb3f35229838c4a",
+          "FiveK.pth": "800f6a9281fe8d95daca3108f2b826d5a2adead09031e0e998d30a615286d9c1",
+          "SDSD_indoor.pth": "09567b94f53cd208394ad623da3cd0777eb7d2a6e7a166c56d9286c75f73b4ae",
+          "SDSD_outdoor.pth": "19e6685dbc282fcbab83676d131f2f39f75aa14e815a64b29560ea47df18aae2",
+          "SID.pth": "65d05c9feb20b1ffab25fe9d7136fc3127db1bfe9170d148e1c2ffc059d7f03b",
+          "SMID.pth": "8b6b8c8c9ab056ab83d67905f3c520433c5f9bda35bbcc114961293105f25029"
+        },
+        "verified_options": [
+          "Options/RetinexFormer_LOL_v1.yml",
+          "Options/RetinexFormer_LOL_v2_real.yml",
+          "Options/RetinexFormer_LOL_v2_synthetic.yml",
+          "Options/RetinexFormer_SID.yml",
+          "Options/RetinexFormer_SMID.yml",
+          "Options/RetinexFormer_SDSD_indoor.yml",
+          "Options/RetinexFormer_SDSD_outdoor.yml",
+          "Options/RetinexFormer_FiveK.yml"
+        ]
+      },
+      "original_settings": {
+        "framework": "PyTorch 1.11 suggested ICCV environment",
+        "paper": {
+          "iterations": 250000,
+          "patch_size": 128,
+          "batch_size": 8,
+          "optimizer": "Adam",
+          "betas": [
+            0.9,
+            0.999
+          ],
+          "learning_rate": 0.0002,
+          "min_learning_rate": 1e-06,
+          "scheduler": "cosine",
+          "loss": "MAE",
+          "augments": [
+            "random rotation",
+            "flipping"
+          ]
+        },
+        "inference": {
+          "GT_mean": false,
+          "self_ensemble": false,
+          "checkpoint_by_dataset": true
+        },
+        "source_url": "https://github.com/caiyuanhao1998/Retinexformer#3-testing"
+      },
+      "datasets": [
+        "LOL-v1",
+        "LOL-v2 / Real_captured",
+        "LOL-v2 / Synthetic",
+        "SID",
+        "SMID",
+        "SDSD indoor",
+        "SDSD outdoor",
+        "FiveK sRGB",
+        "NTIRE (later challenge configuration, separate from ICCV paper)"
+      ],
+      "published_results": [
+        {
+          "dataset": "LOL-v1",
+          "metrics": {
+            "PSNR": 25.16,
+            "SSIM": 0.845
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "LOL-v2 / Real_captured",
+          "metrics": {
+            "PSNR": 22.8,
+            "SSIM": 0.84
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "LOL-v2 / Synthetic",
+          "metrics": {
+            "PSNR": 25.67,
+            "SSIM": 0.93
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "SID",
+          "metrics": {
+            "PSNR": 24.44,
+            "SSIM": 0.68
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "SMID",
+          "metrics": {
+            "PSNR": 29.15,
+            "SSIM": 0.815
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "SDSD indoor",
+          "metrics": {
+            "PSNR": 29.77,
+            "SSIM": 0.896
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "SDSD outdoor",
+          "metrics": {
+            "PSNR": 29.84,
+            "SSIM": 0.877
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "MIT-Adobe FiveK sRGB",
+          "metrics": {
+            "PSNR": 24.94
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "ICCV Table 2, sRGB output mode.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "Complexity reported in ICCV Table 1",
+          "metrics": {
+            "Params_M": 1.61,
+            "FLOPs_G": 15.57
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Published complexity; use same input and counting conventions for local CPU/GPU comparisons.",
+          "source_type": "own_paper",
+          "target_assisted": null
+        }
+      ],
+      "notes": [
+        "Use matching dataset YAML and checkpoint. Original ICCV standard mode disables GT_mean; optional --GT_mean uses the ground-truth mean to brighten results and must not be included in fair input-only comparison.",
+        "Do not use later NTIRE/competition weights as the ICCV benchmark default. UHD-LL official weights not verified."
+      ],
+      "notes_tr": "ICCV 2023 özgün değerlendirmesinde GT_mean kapalıdır. Her veri kümesi için kendi YAML ve checkpoint'i gerekir. Opsiyonel GT_mean hedef görüntü bilgisi kullandığı için adil input-only kıyaslamaya dahil edilmez."
+    },
+    "Zero-DCE": {
+      "paper": {
+        "title": "Zero-Reference Deep Curve Estimation for Low-Light Image Enhancement",
+        "authors": "Chunle Guo, Chongyi Li, Jichang Guo, Chen Change Loy, Junhui Hou, Sam Kwong, Runmin Cong",
+        "venue": "CVPR 2020",
+        "url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+        "project": "https://li-chongyi.github.io/Proj_Zero-DCE.html"
+      },
+      "repository": {
+        "url": "https://github.com/Li-Chongyi/Zero-DCE",
+        "revision": "e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd",
+        "revision_url": "https://github.com/Li-Chongyi/Zero-DCE/tree/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd",
+        "license": "Academic/non-commercial CC BY-NC 4.0 per README"
+      },
+      "architecture": "Predicts per-pixel RGB curves and iteratively maps image intensity using eight enhancement steps. Training objectives do not need reference images.",
+      "official_checkpoint": {
+        "status": "author_repository",
+        "url": "https://github.com/Li-Chongyi/Zero-DCE/tree/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots",
+        "expected_paths": [
+          "Zero-DCE_code/snapshots/Epoch99.pth"
+        ],
+        "verification": "Official repository filename and blob metadata or author model-hub LFS hash metadata verified; actual downloaded bytes must be verified before running.",
+        "git_blobs": {
+          "Zero-DCE_code/snapshots/Epoch99.pth": "6f68e96209ff6e2d4b580f2ebc077f24ad231d9b"
+        }
+      },
+      "original_settings": {
+        "framework": "Python 3.7, PyTorch 1.0.0, torchvision 0.2.1, CUDA 10.0 (author README)",
+        "release": {
+          "epochs": 200,
+          "batch_size": 8,
+          "learning_rate": 0.0001,
+          "weight_decay": 0.0001,
+          "grad_clip_norm": 0.1,
+          "optimizer": "Adam",
+          "loss_weights": {
+            "TV": 200,
+            "spatial": 1,
+            "color": 5,
+            "exposure": 10
+          },
+          "exposure_patch": 16,
+          "exposure_target": 0.6
+        },
+        "source_url": "https://github.com/Li-Chongyi/Zero-DCE/blob/master/Zero-DCE_code/lowlight_train.py"
+      },
+      "datasets": [
+        "SICE Part2 paired test",
+        "NPE, LIME, MEF, DICM, VV (no reference)",
+        "DARK FACE face detection (secondary downstream task)"
+      ],
+      "published_results": [
+        {
+          "dataset": "SICE Part2",
+          "metrics": {
+            "PSNR": 16.57,
+            "SSIM": 0.59,
+            "MAE": 98.78
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 2, SICE Part2 subset; PSNR/SSIM plus MAE on authors' scale, not necessarily same aggregation as this project's MAE.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "NPE",
+          "metrics": {
+            "US": 3.81,
+            "PI": 2.84
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "LIME",
+          "metrics": {
+            "US": 3.8,
+            "PI": 2.76
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "MEF",
+          "metrics": {
+            "US": 4.13,
+            "PI": 2.43
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "DICM",
+          "metrics": {
+            "US": 3.52,
+            "PI": 3.04
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "VV",
+          "metrics": {
+            "US": 3.24,
+            "PI": 3.33
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "All 202 images (authors' average)",
+          "metrics": {
+            "US": 3.7,
+            "PI": 2.88
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "LOL (100 test pairs, RUAS protocol)",
+          "metrics": {
+            "PSNR": 15.512,
+            "SSIM": 0.553,
+            "LPIPS": 0.718
+          },
+          "source_url": "https://openaccess.thecvf.com/content/CVPR2021/papers/Liu_Retinex-Inspired_Unrolling_With_Cooperative_Prior_Architecture_Search_for_Low-Light_Image_CVPR_2021_paper.pdf",
+          "protocol": "RUAS CVPR Table 1, paper states 689 training/search pairs and 100 sampled test pairs for LOL, not eval15. MIT test uses 100 pairs and 500 low-light training images.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "MIT-Adobe FiveK (RUAS protocol)",
+          "metrics": {
+            "PSNR": 16.463,
+            "SSIM": 0.764,
+            "LPIPS": 0.193
+          },
+          "source_url": "https://openaccess.thecvf.com/content/CVPR2021/papers/Liu_Retinex-Inspired_Unrolling_With_Cooperative_Prior_Architecture_Search_for_Low-Light_Image_CVPR_2021_paper.pdf",
+          "protocol": "RUAS CVPR Table 1, paper states 689 training/search pairs and 100 sampled test pairs for LOL, not eval15. MIT test uses 100 pairs and 500 low-light training images.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        }
+      ],
+      "notes": [
+        "Zero-DCE training loss needs only input images. The project must not force paired losses or confuse Zero-DCE++ journal extension with the original CVPR method.",
+        "MAE scale and PI user-study protocols differ from some modern implementations. No original UHD-LL result or checkpoint verified."
+      ],
+      "notes_tr": "Zero-DCE özgün CVPR modeli, Zero-DCE++ ile karıştırılmamalıdır. Eğitim için normal ışıklı referans şart değildir. SICE Part2 ve referanssız PI sonuçları özgün makaleden alınmıştır."
+    },
+    "RUAS": {
+      "paper": {
+        "title": "Retinex-Inspired Unrolling With Cooperative Prior Architecture Search for Low-Light Image Enhancement",
+        "authors": "Risheng Liu, Long Ma, Jiaao Zhang, Xin Fan, Zhongxuan Luo",
+        "venue": "CVPR 2021",
+        "url": "https://openaccess.thecvf.com/content/CVPR2021/papers/Liu_Retinex-Inspired_Unrolling_With_Cooperative_Prior_Architecture_Search_for_Low-Light_Image_CVPR_2021_paper.pdf"
+      },
+      "repository": {
+        "url": "https://github.com/KarelZhang/RUAS",
+        "revision": "f621bb19ceffbe27b2d9625bb806bc7cc60aea7b",
+        "revision_url": "https://github.com/KarelZhang/RUAS/tree/f621bb19ceffbe27b2d9625bb806bc7cc60aea7b"
+      },
+      "architecture": "Unrolls Retinex-inspired optimization with cooperative architecture search for illumination estimation and noise removal. Depending on learned dataset-specific architectures, enhancement-only and enhancement-plus-noise branches may differ.",
+      "official_checkpoint": {
+        "status": "author_repository",
+        "url": "https://github.com/KarelZhang/RUAS/tree/f621bb19ceffbe27b2d9625bb806bc7cc60aea7b/ckpt",
+        "expected_paths": [
+          "ckpt/lol.pt",
+          "ckpt/upe.pt",
+          "ckpt/dark.pt"
+        ],
+        "verification": "Official repository filename and blob metadata or author model-hub LFS hash metadata verified; actual downloaded bytes must be verified before running.",
+        "git_blobs": {
+          "ckpt/lol.pt": "8209052160a84c2238686b1b13982057cefc7c25",
+          "ckpt/upe.pt": "9af6d09e90284e1291f2a7ee52f1e08609ea0353",
+          "ckpt/dark.pt": "91bed66ae8f38f5c7980a23d7ab23bd0e909284f"
+        }
+      },
+      "original_settings": {
+        "framework": "Python 3.6, PyTorch 0.4.1",
+        "inference": {
+          "model_choices": {
+            "lol": "LOL",
+            "upe": "MIT-Adobe FiveK",
+            "dark": "DarkFace"
+          }
+        },
+        "training": "Official train.py uses low-light images without paired targets; search via train_search.py if desired.",
+        "source_url": "https://github.com/KarelZhang/RUAS#testing"
+      },
+      "datasets": [
+        "LOL (689 train/search, 100 sampled test pairs)",
+        "MIT-Adobe FiveK (500 low images search/train, 100 pairs test)",
+        "DarkFace and ExtremelyDarkFace, visual results"
+      ],
+      "published_results": [
+        {
+          "dataset": "LOL (100 test pairs, author protocol)",
+          "metrics": {
+            "PSNR": 18.226,
+            "SSIM": 0.717,
+            "LPIPS": 0.354
+          },
+          "source_url": "https://openaccess.thecvf.com/content/CVPR2021/papers/Liu_Retinex-Inspired_Unrolling_With_Cooperative_Prior_Architecture_Search_for_Low-Light_Image_CVPR_2021_paper.pdf",
+          "protocol": "RUAS CVPR Table 1, paper states 689 training/search pairs and 100 sampled test pairs for LOL, not eval15. MIT test uses 100 pairs and 500 low-light training images.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "MIT-Adobe FiveK (author protocol)",
+          "metrics": {
+            "PSNR": 20.83,
+            "SSIM": 0.854,
+            "LPIPS": 0.141
+          },
+          "source_url": "https://openaccess.thecvf.com/content/CVPR2021/papers/Liu_Retinex-Inspired_Unrolling_With_Cooperative_Prior_Architecture_Search_for_Low-Light_Image_CVPR_2021_paper.pdf",
+          "protocol": "RUAS CVPR Table 1, paper states 689 training/search pairs and 100 sampled test pairs for LOL, not eval15. MIT test uses 100 pairs and 500 low-light training images.",
+          "source_type": "own_paper",
+          "target_assisted": false
+        },
+        {
+          "dataset": "LOL-v1",
+          "metrics": {
+            "PSNR": 18.23,
+            "SSIM": 0.72
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LOL-v2 / Real_captured",
+          "metrics": {
+            "PSNR": 18.37,
+            "SSIM": 0.723
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LOL-v2 / Synthetic",
+          "metrics": {
+            "PSNR": 16.55,
+            "SSIM": 0.652
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "SID",
+          "metrics": {
+            "PSNR": 18.44,
+            "SSIM": 0.581
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "SMID",
+          "metrics": {
+            "PSNR": 25.88,
+            "SSIM": 0.744
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "SDSD indoor",
+          "metrics": {
+            "PSNR": 23.17,
+            "SSIM": 0.696
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "SDSD outdoor",
+          "metrics": {
+            "PSNR": 23.84,
+            "SSIM": 0.743
+          },
+          "source_url": "https://openaccess.thecvf.com/content/ICCV2023/papers/Cai_Retinexformer_One-stage_Retinex-based_Transformer_for_Low-light_Image_Enhancement_ICCV_2023_paper.pdf",
+          "protocol": "Retinexformer ICCV Table 1; paper trains/evaluates benchmark-specific models. Standard results, without optional GT_mean.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        }
+      ],
+      "notes": [
+        "RUAS authors' dataset labeled LOL has 789 total pairs and a 100-pair test subset. Do not equate its Table 1 with LOL-v1 eval15. The independent Retinexformer table uses a separate protocol.",
+        "Architecture search and fixed-architecture training are distinct modes. Dataset-specific checkpoint choice must be logged. No verified author UHD-LL weights."
+      ],
+      "notes_tr": "RUAS özgün LOL deneyinde 689 eğitim/arama ve 100 test çifti belirtilmiştir; LOL-v1 eval15 ile aynı protokol değildir. Veri kümesine özgü ağırlık ve mimari seçimini kaydedin."
+    },
+    "LIME": {
+      "paper": {
+        "title": "LIME: Low-Light Image Enhancement via Illumination Map Estimation",
+        "authors": "Xiaojie Guo, Yu Li, Haibin Ling",
+        "venue": "IEEE TIP 2017",
+        "url": "https://doi.org/10.1109/TIP.2016.2639450",
+        "project": "https://sites.google.com/view/xjguo/lime",
+        "earlier_preprint": "https://arxiv.org/abs/1605.05034"
+      },
+      "repository": {
+        "url": "https://sites.google.com/view/xjguo/lime",
+        "revision": null,
+        "code_download": "https://drive.google.com/open?id=0BwVzAzXoqrSXb3prWUV1YzBjZzg",
+        "official_github": false,
+        "license": "Author demo is research-use only; commercial license required."
+      },
+      "architecture": "Training-free illumination map estimation from maximum RGB intensity and structure-weighted refinement. Two original MATLAB solver modes: exactS and spedupS.",
+      "official_checkpoint": {
+        "status": "not_applicable_training_free",
+        "url": null,
+        "verification": "No learned weights; official demonstration archive linked by author project page. Download could not be verified and official code is a MATLAB demo rather than a public GitHub source."
+      },
+      "original_settings": {
+        "framework": "MATLAB author demo",
+        "training": false,
+        "solvers": [
+          "exactS",
+          "spedupS"
+        ],
+        "source_url": "https://sites.google.com/view/xjguo/lime"
+      },
+      "datasets": [
+        "Natural low-light images in original author demo; full original paper numeric table not accessible for verification.",
+        "LOL, MIT-Adobe FiveK, SICE Part2 and unpaired datasets in later independent comparisons"
+      ],
+      "published_results": [
+        {
+          "dataset": "LOL-v1",
+          "metrics": {
+            "PSNR": 16.7586,
+            "SSIM": 0.5644,
+            "LOE": 817.2,
+            "LOE_ref": 1342.4,
+            "NIQE": 9.1272,
+            "DeltaE": 14.9474
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 1, competitor LIME. Authors' specialized NIQE protocol.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LIME excluding #6",
+          "metrics": {
+            "NIQE": 3.5181
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LIME #6 only",
+          "metrics": {
+            "NIQE": 11.8101
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "NPE",
+          "metrics": {
+            "NIQE": 3.8422
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "MEF",
+          "metrics": {
+            "NIQE": 3.8765
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "DICM",
+          "metrics": {
+            "NIQE": 3.6642
+          },
+          "source_url": "https://cic.tju.edu.cn/faculty/zhangjiawan/Jiawan_Zhang_files/paper/zhangyonghua2021.pdf",
+          "protocol": "KinD++ IJCV Table 2, unpaired images; LIME image #6 is reported separately. NIQE uses authors' retrained natural-image statistics, not necessarily equivalent to other NIQE implementations.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "SICE Part2",
+          "metrics": {
+            "PSNR": 16.17,
+            "SSIM": 0.57,
+            "MAE": 108.12
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 2, SICE Part2 subset; PSNR/SSIM plus MAE on authors' scale, not necessarily same aggregation as this project's MAE.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "NPE",
+          "metrics": {
+            "US": 3.78,
+            "PI": 3.05
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LIME",
+          "metrics": {
+            "US": 3.95,
+            "PI": 3
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "MEF",
+          "metrics": {
+            "US": 3.71,
+            "PI": 2.78
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "DICM",
+          "metrics": {
+            "US": 3.31,
+            "PI": 3.35
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "VV",
+          "metrics": {
+            "US": 3.21,
+            "PI": 3.03
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "All 202 images (authors' average)",
+          "metrics": {
+            "US": 3.59,
+            "PI": 3.04
+          },
+          "source_url": "https://openaccess.thecvf.com/content_CVPR_2020/papers/Guo_Zero-Reference_Deep_Curve_Estimation_for_Low-Light_Image_Enhancement_CVPR_2020_paper.pdf",
+          "protocol": "Zero-DCE CVPR Table 1, unpaired sets, published PI (lower better) and human user-study rating (higher better), 202 images overall.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "LOL (100 test pairs, RUAS protocol)",
+          "metrics": {
+            "PSNR": 14.916,
+            "SSIM": 0.516,
+            "LPIPS": 0.746
+          },
+          "source_url": "https://openaccess.thecvf.com/content/CVPR2021/papers/Liu_Retinex-Inspired_Unrolling_With_Cooperative_Prior_Architecture_Search_for_Low-Light_Image_CVPR_2021_paper.pdf",
+          "protocol": "RUAS CVPR Table 1, paper states 689 training/search pairs and 100 sampled test pairs for LOL, not eval15. MIT test uses 100 pairs and 500 low-light training images.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        },
+        {
+          "dataset": "MIT-Adobe FiveK (RUAS protocol)",
+          "metrics": {
+            "PSNR": 17.788,
+            "SSIM": 0.826,
+            "LPIPS": 0.162
+          },
+          "source_url": "https://openaccess.thecvf.com/content/CVPR2021/papers/Liu_Retinex-Inspired_Unrolling_With_Cooperative_Prior_Architecture_Search_for_Low-Light_Image_CVPR_2021_paper.pdf",
+          "protocol": "RUAS CVPR Table 1, paper states 689 training/search pairs and 100 sampled test pairs for LOL, not eval15. MIT test uses 100 pairs and 500 low-light training images.",
+          "source_type": "independent_paper",
+          "target_assisted": null
+        }
+      ],
+      "notes": [
+        "Traditional, non-trainable algorithm; training and checkpoint selectors are not applicable. Report algorithm parameters and solver instead.",
+        "If a Python port is used, label it as an implementation/port, not the official author's MATLAB default. Author download was linked but could not be opened; no original paper quantitative HDR table was verified. Values shown come from independently published comparison papers."
+      ],
+      "notes_tr": "LIME eğitim ve checkpoint gerektirmeyen bir yöntemdir. Özgün MATLAB demo ve iki çözücü yazar sayfasında bağlantılıdır; Python uyarlaması özgün yazar kodu olarak gösterilmemelidir. Sayısal değerler sonraki bağımsız makalelerden alınmıştır.",
+      "project_python_port": {
+        "repository": "https://github.com/pvnieo/Low-light-Image-Enhancement",
+        "verified_current_revision": "a5ce883268b97d1dac09b82cadc6668fb4db9bc2",
+        "revision_url": "https://github.com/pvnieo/Low-light-Image-Enhancement/tree/a5ce883268b97d1dac09b82cadc6668fb4db9bc2",
+        "historical_source_url": "https://github.com/human-centered-computing/tapetum-framework/blob/682aa97988998a94ab1fa223bd5b1cea2d076a34/TAPETUM/RetinexTapetum/retinextapetum_v1_all_models.py#L23995-L24022",
+        "historical_call": "exposure_enhancement.enhance_image_exposure(image, gamma=0.6, lambda_=0.15, dual=False, sigma=3.0, eps=0.001)",
+        "qualification": "Historical project uses this third-party Python repository. Historical port commit was not recorded; current verified commit is not asserted to match old bytes. Previous speed-profile approximation used a simpler Gaussian blur and is not equivalent to this quality-evaluation port."
+      }
+    }
+  }
+}
