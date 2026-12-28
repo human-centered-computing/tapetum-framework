@@ -22,7 +22,7 @@ One Adam optimizer, default LR 0.0001, gradient clipping 1.0. No adversarial dis
 [workflow.py](workflow.py) trains and evaluates independently, with protocol-checked checkpoints and matching 8-bit metric conventions. [colab_ui.py](colab_ui.py) uses the shared project routing and adjustable defaults; optional intermediate PNGs in training and testing are for observation only. Resume uses checkpoint state, not pictures. Result weights go to `models/RetinexTapetum/<dataset>/checkpoints`, results to `results/RetinexTapetum/<dataset>`; Test mode uses a dated configurable run folder. Synthetic CPU training and test checks pass; real GPU training and integration in the common comparison selector are not yet verified.
 
 
-Default shared feature width 64: 228,031 trainable parameters; width 32: 223,099, width 128: 244,807. Decomposition width is fixed at 64, with three-channel RGB input and outputs.
+Default shared feature width 64: 235,511 trainable parameters; width 32: 232,563, width 128: 245,247. Decomposition width is fixed at 64, with three-channel RGB input and outputs.
 
 ## Portable model folder (without Colab UI or project siblings)
 
@@ -82,3 +82,7 @@ The spatial strength H has one channel per pixel; its positive or negative value
 The current TapetumAttention uses 25→32→32→3 channels, 3×3, 3×3 and 1×1 convolutions, LeakyReLU(0.1), sigmoid, and 16,579 trainable parameters. Full low-image context is computed before crop; inference derives it from the input. RGB loss adds 0.10 MSE(T, T*), where T* is the detached clipped feasible target. H/G and the product L+Λ×T are preserved. The 15-image exploratory pilot used frozen R/L/H/refinement; this integrated joint training is not the same experiment and has no full-training result yet. The architecture ID is new; historical checkpoint protocols are rejected.
 
 - Formula-labelled four-column previews: `map_preview.py` creates `Preview-Formulas.png` from existing PNG/NPY without altering model outputs. It labels H, 1−L, signed gate G, Λ=H×G, T, Λ×T, and Lₜ=L+Λ×T; raw NPY formula residual and min/max/std are shown. Run `python map_preview.py /path/to/TrainingVisuals` to render existing results.
+
+## Spatial H CNN update
+
+LambdaMap now uses 4→32→32→1 (3×3, dilation-2 3×3, 1×1, LeakyReLU 0.1, Tanh). The illumination equations and RGB Attention are unchanged. A detached confidence-weighted signed least-squares H target with fixed R/L/T is added to Spatial loss (0.5). The isolated T=1, no-refinement pilot improved 15-image LOL-v1 PSNR 8.7228→17.6635 and SSIM 0.5533→0.7029, with H spatial std 0.00409→0.08349. Joint retraining is required.

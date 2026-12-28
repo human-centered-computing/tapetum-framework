@@ -44,7 +44,7 @@ Adam, tek optimizer, varsayılan LR 0.0001, gradyan normu sınırı 1.0. Ortak b
 - [evaluate_metrics.py](evaluate_metrics.py) diğer modellerle aynı doğrulanmış 8-bit RGB değerlendirme motorudur. Karşılaştırmanın ana hedefi RetinexNet; yeni modelin gerçek GPU eğitimi ve ortak karşılaştırma paneline eklenmesi henüz doğrulanmadı.
 
 
-Varsayılan ortak özellik genişliği 64: 228.031 eğitilebilir parametre; 32 için 223.099, 128 için 244.807. Ayrıştırma genişliği sabit 64, RGB giriş/çıkışları üç kanaldır.
+Varsayılan ortak özellik genişliği 64: 235.511 eğitilebilir parametre; 32 için 232.563, 128 için 245.247. Ayrıştırma genişliği sabit 64, RGB giriş/çıkışları üç kanaldır.
 
 ## Bağımsız model klasörü (Colab paneli ve proje üst klasörü olmadan)
 
@@ -104,3 +104,7 @@ Uzamsal H haritası piksel başına tek kanallıdır; pozitif veya negatif değe
 25→32→32→3, 3×3 / 3×3 / 1×1 evrişim, Leaky ReLU(0.1), sigmoid; 16.579 dikkat parametresi. Tam düşük ışık görüntüsünün 9 genel bağlamı kırpmadan önce hesaplanır; çıkarımda yalnız giriş görüntüsü kullanılır. RGB kaybına 0.10 MSE(T,T*) eklendi; T* hedefi gradyandan ayrılır. L+Λ×T ve tek kanallı H/G korunur. Geceki pilot donmuş ayrıştırma/H/refinement ile çalışmıştı; bu ortak tam eğitim ayrı doğrulama gerektirir. Yeni mimari kimliği eski checkpoint protokolüyle uyuşmaz; geçmiş ağırlıklar korunur.
 
 - Formüllü dört sütunlu önizleme: `map_preview.py` gerçek PNG/NPY haritalarını değiştirmeden `Preview-Formulas.png` üretir. H, 1−L, işarete bağlı G, Λ=H×G, T, Λ×T ve Lₜ=L+Λ×T ayrı etiketlenir; ham NPY üzerinden formül hatası ve min/max/std gösterilir. Önceden kaydedilmiş bir klasör için `python map_preview.py /path/to/TrainingVisuals` çalıştırılabilir.
+
+## Uzamsal H CNN güncellemesi
+
+LambdaMap artık 4→32→32→1 (3×3, genişletilmiş 3×3 dilation=2, 1×1, LeakyReLU 0.1, Tanh) yapısını kullanır. Λ=H×G, G=L (H<0), G=1−L (H≥0), Lₜ=L+Λ×T değişmedi. Eğitimde R/L/T sabit varsayılan imzalı en küçük kareler H hedefi, Spatial kaybına 0.5 ağırlıkla eklenir; hedef ayrık ve güven ağırlıklıdır. RGB Attention ağı ve hedefi değiştirilmedi. T=1, Refinement kapalı bağımsız pilotta 15 LOL-v1 testinde 8.7228→17.6635 PSNR, 0.5533→0.7029 SSIM, H uzamsal std 0.00409→0.08349; birleşik ağın yeniden eğitimi gereklidir.

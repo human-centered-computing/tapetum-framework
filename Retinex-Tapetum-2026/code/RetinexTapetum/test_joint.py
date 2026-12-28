@@ -65,6 +65,25 @@ class Joint(unittest.TestCase):
                 self.assertTrue(torch.all((lt>=-1e-7)&(lt<=1+1e-7)))
                 if t==1 and h==-1:torch.testing.assert_close(lt,torch.zeros_like(l))
                 if t==1 and h==1:torch.testing.assert_close(lt,torch.ones_like(l))
+    def test_direct_spatial_target(self):
+        from model import LambdaMap
+        from joint_losses import spatial_target_loss
+        layer=LambdaMap()
+        self.assertEqual(layer.net[0].in_channels,4)
+        self.assertEqual(layer.net[2].dilation,(2,2))
+        self.assertEqual(layer.net[-2].out_channels,1)
+        r=torch.full((1,3,2,3),.8)
+        l=torch.full_like(r,.4)
+        t=torch.full_like(r,.75)
+        h=torch.tensor([[-.6,.0,.5],[-.2,.7,1.]]).view(1,1,2,3)
+        normal=r*(l+torch.where(h<0,h*l,h*(1-l))*t)
+        h=h.clone().requires_grad_()
+        out=dict(reflectance_low=r,illumination_low=l,tapetum_attention=t,spatial_strength=h)
+        self.assertLess(float(spatial_target_loss(out,normal)),1e-10)
+        out['spatial_strength']=torch.zeros_like(h,requires_grad=True)
+        loss=spatial_target_loss(out,normal);loss.backward()
+        self.assertGreater(float(out['spatial_strength'].grad.abs().sum()),0)
+        self.assertIn('spatial_target',w.WEIGHTS['Spatial'])
     def test_train_test_png(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);d=p/'dataset'

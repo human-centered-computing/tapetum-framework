@@ -120,7 +120,7 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
     n=max(1,round(len(ids)*.1));tr,va=ids[n:],ids[:n]
     if not tr:raise ValueError('Need at least two Train pairs')
     protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
-          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*where(H<0,H*L,H*(1-L)); H is one spatial channel; T global context calculated before crop",weights=WEIGHTS,sources=sources(),
+          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*where(H<0,H*L,H*(1-L)); H is one spatial channel; T global context calculated before crop; H 4->32->32->1 dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset.name)
     if out.exists() and not overwrite:
         if (out/'complete.json').is_file():raise FileExistsError('Completed checkpoint preserved; choose overwrite')

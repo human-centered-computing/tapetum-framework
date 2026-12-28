@@ -118,31 +118,25 @@ class TapetumAttention(nn.Module):
 
 
 class LambdaMap(nn.Module):
-    """
-    Predict one shared spatial amplification strength per pixel.
-    Her piksel için tek ortak uzamsal güçlendirme katsayısı üretir.
-
-    The signed spatial strength is gated by L for darkening and (1-L) for brightening.
-    İşaretli uzamsal güçlendirme karartma için L, aydınlatma için (1-L) ile kapılanır.
-    """
-
-    def __init__(self, in_ch=4, base=16):
+    """One signed spatial coefficient per pixel; tested 4→32→32→1 CNN."""
+    def __init__(self, in_ch=4, base=32):
         super().__init__()
+        if in_ch != 4 or base != 32:
+            raise ValueError("LambdaMap requires four input and 32 feature channels")
         self.net = nn.Sequential(
-            DepthwiseSeparableConv(in_ch, base),
-            ResidualBlock(base),
-            nn.Conv2d(base, 1, 1),
+            nn.Conv2d(4, 32, 3, padding=1),
+            nn.LeakyReLU(0.1),
+            nn.Conv2d(32, 32, 3, padding=2, dilation=2),
+            nn.LeakyReLU(0.1),
+            nn.Conv2d(32, 1, 1),
             nn.Tanh(),
         )
+        nn.init.zeros_(self.net[-2].weight)
+        nn.init.constant_(self.net[-2].bias, 1.0)
 
     def forward(self, L, dark_prior, return_maps=False):
-        x = torch.cat([L, dark_prior], dim=1)
-        H = self.net(x)
-        # H is B×1×height×width; L and D are RGB, so broadcasting preserves channels.
-        # H tek kanallıdır; L ve D RGB olduğu için işlem üç kanala yayılır.
+        H = self.net(torch.cat([L, dark_prior], dim=1))
         D = 1.0 - L
-        # Darken with available light; brighten with remaining headroom.
-        # Mevcut ışıkla karart; kalan aydınlanma kapasitesiyle güçlendir.
         spatial = torch.where(H < 0, H * L, H * D)
         return (spatial, H, D) if return_maps else spatial
 
@@ -202,16 +196,13 @@ class RetinexTapetum(nn.Module):
         5. Reconstruct base image R_low * L_t and refine it with a small residual.
     """
 
-    ARCHITECTURE = "joint-3c-rgb-wiener-signed-spatial-shared-h-global-attention-v1"
+    ARCHITECTURE = "joint-3c-rgb-wiener-signed-spatial-cnn-h-global-attention-v2"
 
     def __init__(self, base=64):
         super().__init__()
         self.decom_net = DecomNet(in_ch=3, base=64)
         self.tapetum_net = TapetumAttention()
-        self.lambda_map_net = LambdaMap(
-            in_ch=4,
-            base=max(base // 2, 12),
-        )
+        self.lambda_map_net = LambdaMap(in_ch=4, base=32)
         self.refine_net = ColorRefinement(
             in_ch=13,
             base=max(base // 2, 16),

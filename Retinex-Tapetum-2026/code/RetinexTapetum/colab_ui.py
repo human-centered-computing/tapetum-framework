@@ -10,39 +10,10 @@ DRIVE=Path('/content/drive/MyDrive/Retinex-Tapetum-2026')
 MODEL='RetinexTapetum'
 FULL=('psnr','ssim','lpips')
 METRICS=FULL+('niqe','brisque','pi','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','performance','visual')
-def discovered_datasets(root):
-    # Only completed paired datasets are visible; staging/partial folders are excluded.
-    root=Path(root)
-    if not root.is_dir():return {}
-    extensions={'.png','.jpg','.jpeg','.bmp','.tif','.tiff','.webp'}
-    def paired(p):
-        def names(d):
-            return {f.stem.casefold() for f in d.iterdir() if f.is_file() and f.suffix.lower() in extensions}
-        for split in ('Train','Test'):
-            lo,hi=p/split/'Low',p/split/'Normal'
-            if not lo.is_dir() or not hi.is_dir():return False
-            a,b=names(lo),names(hi)
-            if not a or a!=b:return False
-        return True
-    result={}
-    for p in sorted(root.iterdir()):
-        if not p.is_dir() or p.name.startswith('.') or '.partial' in p.name or 'backup' in p.name.lower():continue
-        if paired(p):result[p.name]=True
-        else:
-            for q in sorted(p.iterdir()):
-                if q.is_dir() and not q.name.startswith('.') and '.partial' not in q.name and paired(q):
-                    result[p.name+' / '+q.name]=True
-    return result
+from dataset_registry import options, register
 
-def catalog_modes(catalog, datasets_root=None):
-    out={x:True for x in ('RetinexNet-Dataset','LOL-v1','LOL-v2 / Real_captured','LOL-v2 / Synthetic','UHD-LL down4','UHD-LL 4K','LSRW / Huawei','LSRW / Nikon','LoLI-Street')}
-    out.update({x:False for x in ('LIME','DICM','MEF','NPE','VV')})
-    for k,row in catalog.items():
-        mode=str(row.get('mode','')).lower()
-        if mode=='paired':out[k]=True
-        elif mode in ('unpaired','no_reference','no-reference','unpaired_rgb','unpaired-rgb','reference-free'):out[k]=False
-    out.update(discovered_datasets(datasets_root if datasets_root is not None else ROOT/'datasets'))
-    return out
+def catalog_modes(catalog=None, datasets_root=None):
+    return options(datasets_root if datasets_root is not None else ROOT/'datasets')[2]
 def show(catalog=None):
     import ipywidgets as W
     from IPython.display import display,clear_output,Image
@@ -51,9 +22,10 @@ def show(catalog=None):
         output.enable_custom_widget_manager()
     except ImportError:pass
     global refresh_registered_datasets
-    catalog={} if catalog is None else catalog;modes=catalog_modes(catalog)
-    train=W.Dropdown(description='Eğitim verisi',options=[k for k,v in modes.items() if v],value='RetinexNet-Dataset',layout=W.Layout(width='95%'))
-    test=W.Dropdown(description='Test verisi',options=list(modes),value='RetinexNet-Dataset',layout=W.Layout(width='95%'))
+    catalog={} if catalog is None else catalog
+    train_names,test_names,modes=options(ROOT/'datasets');modes['']=False
+    train=W.Dropdown(description='Eğitim verisi',options=train_names or [('Veri seti yok','')],value=train_names[0] if train_names else '',layout=W.Layout(width='95%'))
+    test=W.Dropdown(description='Test verisi',options=test_names or [('Veri seti yok','')],value=test_names[0] if test_names else '',layout=W.Layout(width='95%'))
     nums={k:(W.IntText if type(v)==int else W.FloatText)(description=k,value=v) for k,v in
           dict(epochs=100,batch_size=16,crop=96,seed=42,base=64,lr=.0001).items()}
     save=W.Checkbox(description='Drive’a kaydet',value=True);test_save=W.Checkbox(description='Testi Drive’a kaydet',value=True)
@@ -73,16 +45,10 @@ def show(catalog=None):
     test.observe(refresh,names='value');refresh()
     dataset_refresh=W.Button(description='Veri setlerini yenile',icon='refresh')
     dataset_status=W.HTML('')
-    def refresh_datasets(_=None):
-        if trb.disabled or teb.disabled:return
-        old_train,old_test=train.value,test.value
-        modes.clear();modes.update(catalog_modes(catalog))
-        train.options=[k for k,v in modes.items() if v]
-        test.options=list(modes)
-        if old_train in train.options:train.value=old_train
-        if old_test in test.options:test.value=old_test
+    def datasets_updated():
         refresh()
-        dataset_status.value='Tamamlanmış veri setleri güncellendi.'
+        dataset_status.value='Mevcut datasets klasörleri güncellendi.'
+    refresh_datasets=register(MODEL,ROOT/'datasets',train,test,modes,datasets_updated,lambda:trb.disabled or teb.disabled)
     dataset_refresh.on_click(refresh_datasets)
     refresh_registered_datasets=refresh_datasets
     def apply(d):
@@ -97,7 +63,9 @@ def show(catalog=None):
             refresh()
     route.mode.value = "Result"
     # Do not inherit an older experiment configuration implicitly.
-    def folder(k):return Path(catalog.get(k,{}).get('local_folder') or ROOT.joinpath('datasets',*k.split(' / ')))
+    def folder(k):
+        if not k:raise ValueError('Önce datasets klasöründe geçerli bir veri seti hazırlayın.')
+        return ROOT.joinpath('datasets',*k.split(' / '))
     def drive_mount(needed):
         if needed and not Path('/content/drive/MyDrive').exists():
             from google.colab import drive

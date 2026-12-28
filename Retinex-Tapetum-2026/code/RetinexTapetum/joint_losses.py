@@ -6,7 +6,7 @@ from losses import charbonnier_loss,ssim_loss,chroma_consistency_loss,illuminati
 WEIGHTS={
  'Decomposition':{'recon_low':1.,'recon_high':1.,'cross_low':.001,'cross_high':.001,'smooth_low':.1,'smooth_high':.1,'reflectance':.01},
  'RGB':{'charbonnier':1.,'ssim':.35,'chroma':.12,'attention_target':.10},
- 'Spatial':{'luminance_charbonnier':1.,'luminance_ssim':.35,'illumination_smoothness':.06},
+ 'Spatial':{'luminance_charbonnier':1.,'luminance_ssim':.35,'illumination_smoothness':.06,'spatial_target':.5},
  'Refinement':{'charbonnier':1.,'ssim':.35}
 }
 def gradient(x,direction):
@@ -30,6 +30,25 @@ def attention_target_loss(out, normal):
                              torch.ones_like(slope))
     return (out['tapetum_attention']-target).square().mean()
 
+def spatial_target_loss(out, normal):
+    """Detached optimal shared signed H for fixed R, L and T (T=1 in H ablation).
+    Compare the physically feasible positive and negative least-squares branches.
+    Only the H prediction receives gradients from this direct target.
+    """
+    with torch.no_grad():
+        r,l,t=(out[k] for k in ('reflectance_low','illumination_low','tapetum_attention'))
+        diff=normal-r*l
+        a,b=r*(1-l)*t,r*l*t
+        ap,bp=a.square().sum(1,keepdim=True),b.square().sum(1,keepdim=True)
+        hp=((a*diff).sum(1,keepdim=True)/(ap+1e-8)).clamp(0,1)
+        hn=((b*diff).sum(1,keepdim=True)/(bp+1e-8)).clamp(-1,0)
+        pos=(a*hp-diff).square().sum(1,keepdim=True)<=(b*hn-diff).square().sum(1,keepdim=True)
+        target=torch.where(pos,hp,hn)
+        energy=torch.where(pos,ap,bp)
+        confidence=energy/(energy+.001)
+    return ((out['spatial_strength']-target).square()*confidence).mean()
+
+
 def joint_objective(out,low,normal):
     r,l,rh,lh=(out[k] for k in ('reflectance_low','illumination_low','reflectance_high','illumination_high'))
     base=out['base_enhanced'];final=out['raw_enhanced']
@@ -39,7 +58,7 @@ def joint_objective(out,low,normal):
           'cross_low':(rh*l-low).abs().mean(),'cross_high':(r*lh-normal).abs().mean(),
           'smooth_low':retinex_smooth(l,r),'smooth_high':retinex_smooth(lh,rh),'reflectance':(r-rh).abs().mean()},
        'RGB':{'charbonnier':charbonnier_loss(base,normal),'ssim':ssim_loss(base,normal),'chroma':chroma_consistency_loss(base,normal),'attention_target':attention_target_loss(out,normal)},
-       'Spatial':{'luminance_charbonnier':charbonnier_loss(y,yn),'luminance_ssim':ssim_loss(y,yn),'illumination_smoothness':illumination_smoothness_loss(out['illumination_t'],low)},
+       'Spatial':{'luminance_charbonnier':charbonnier_loss(y,yn),'luminance_ssim':ssim_loss(y,yn),'illumination_smoothness':illumination_smoothness_loss(out['illumination_t'],low),'spatial_target':spatial_target_loss(out,normal)},
        'Refinement':{'charbonnier':charbonnier_loss(final,normal),'ssim':ssim_loss(final,normal)}
     }
     losses={name:sum(WEIGHTS[name][k]*v for k,v in group.items()) for name,group in terms.items()}
