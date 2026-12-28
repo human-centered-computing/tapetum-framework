@@ -12,7 +12,7 @@
 
 ## Kayıp (cezalandırma) fonksiyonları
 
-Tek toplam kayıp = Decomposition + RGB + Spatial + Refinement. Her grubun aşağıdaki iç katsayıları vardır. Gruplar farklı kayıp amaçlarını ifade eder; ağlar dondurulmaz ve gradyanlar ortak modelde yayılır. [joint_losses.py](joint_losses.py) hesaplamanın kaynağıdır. [losses.py](losses.py) ortak kayıp yardımcılarını içerir.
+Tek toplam kayıp = Decomposition + RGB + RGB Tapetum + Spatial + Refinement. Ortak eğitim devam eder; ek RGB Tapetum terimlerinde R/L/D/Λ ve giriş bağlamı ayrılır, bu terimlerden yalnız T CNN gradyan alır. [joint_losses.py](joint_losses.py) hesaplamanın kaynağıdır. [losses.py](losses.py) ortak kayıp yardımcılarını içerir.
 
 | Grup | Fonksiyon | Katsayı | Görevi |
 |---|---|---:|---|
@@ -26,10 +26,15 @@ Tek toplam kayıp = Decomposition + RGB + Spatial + Refinement. Her grubun aşa�
 | RGB | Charbonnier | 1 | Tapetum temel görüntüsünün piksel farkı |
 | RGB | SSIM | .35 | Temel görüntünün yapısal benzerliği |
 | RGB | Chroma | .12 | Renk oranlarını korur |
-| RGB | Dikkat hedefi MSE | .10 | Yalnız eğitimde fiziksel erişilebilir T hedefi |
+| RGB Tapetum | Ek SSIM | .65 | T toplam SSIM katsayısı 1 |
+| RGB Tapetum | Güven ağırlıklı erişilebilir T hedefi | 1 | Sıfıra yakın eğim veya [0,1] dışında hedefler maskelenir |
+| RGB Tapetum | Lab renk kaybı | 1 | Referans renk bileşenlerini eşler |
+| RGB Tapetum | Renk artığı | .1 | Kanal farkları ve ortalamaları eşler |
+| RGB Tapetum | Çok ölçekli işaretli RGB gradyanı | .2 | Referans kenar ve doku yapısını eşler |
 | Spatial | Luminance Charbonnier | 1 | Temel görüntünün parlaklık farkı |
 | Spatial | Luminance SSIM | .35 | Parlaklık yapısını korur |
 | Spatial | Illumination smoothness | .06 | Aydınlatma haritasının kenar duyarlı düzgünlüğü |
+| Spatial | İşaretli uzamsal hedef | .5 | Ayrılmış H hedefi |
 | Refinement | Charbonnier | 1 | Son görüntünün piksel farkı |
 | Refinement | SSIM | .35 | Son görüntünün yapısal benzerliği |
 
@@ -44,7 +49,7 @@ Adam, tek optimizer, varsayılan LR 0.0001, gradyan normu sınırı 1.0. Ortak b
 - [evaluate_metrics.py](evaluate_metrics.py) diğer modellerle aynı doğrulanmış 8-bit RGB değerlendirme motorudur. Karşılaştırmanın ana hedefi RetinexNet; yeni modelin gerçek GPU eğitimi ve ortak karşılaştırma paneline eklenmesi henüz doğrulanmadı.
 
 
-Varsayılan ortak özellik genişliği 64: 235.511 eğitilebilir parametre; 32 için 232.563, 128 için 245.247. Ayrıştırma genişliği sabit 64, RGB giriş/çıkışları üç kanaldır.
+**64 özellik kanallı kapasite varyantı (v5):** Varsayılan base=64 için 377.879 eğitilebilir parametre (önceki V4: 292.679; +85.200). Yalnız gizli özellik genişlikleri değişir: T 25→64→64→3, H 12→64→64→64→64→1. DecomNet 64 ve Refinement varsayılan 32 özellik kanalı olarak sabit kalır. H/G/Λ tek, T ve Lₜ üç kanallıdır; matematiksel formül değişmez. Kayıp protokolü `joint-rgb-tapetum-structure-v1` korunur. Yeni mimari ayrı eğitim gerektirir; önceki V4 checkpoint ve sonuçları korunmalıdır.
 
 ## Bağımsız model klasörü (Colab paneli ve proje üst klasörü olmadan)
 
@@ -101,7 +106,7 @@ Uzamsal H haritası piksel başına tek kanallıdır; pozitif veya negatif değe
 
 ## 28 Aralık 2026 — Global RGB Attention
 
-25→32→32→3, 3×3 / 3×3 / 1×1 evrişim, Leaky ReLU(0.1), sigmoid; 16.579 dikkat parametresi. Tam düşük ışık görüntüsünün 9 genel bağlamı kırpmadan önce hesaplanır; çıkarımda yalnız giriş görüntüsü kullanılır. RGB kaybına 0.10 MSE(T,T*) eklendi; T* hedefi gradyandan ayrılır. L+Λ×T ve tek kanallı H/G korunur. Geceki pilot donmuş ayrıştırma/H/refinement ile çalışmıştı; bu ortak tam eğitim ayrı doğrulama gerektirir. Yeni mimari kimliği eski checkpoint protokolüyle uyuşmaz; geçmiş ağırlıklar korunur.
+Tarihsel V4 öncesi T yapısı: 25→32→32→3, 3×3 / 3×3 / 1×1 evrişim, Leaky ReLU(0.1), sigmoid; 16.579 dikkat parametresi. Tam düşük ışık görüntüsünün 9 genel bağlamı kırpmadan önce hesaplanır; çıkarımda yalnız giriş görüntüsü kullanılır. RGB kaybına 0.10 MSE(T,T*) eklendi; T* hedefi gradyandan ayrılır. L+Λ×T ve tek kanallı H/G korunur. Geceki pilot donmuş ayrıştırma/H/refinement ile çalışmıştı; bu ortak tam eğitim ayrı doğrulama gerektirir. Yeni mimari kimliği eski checkpoint protokolüyle uyuşmaz; geçmiş ağırlıklar korunur.
 
 - Formüllü dört sütunlu önizleme: `map_preview.py` gerçek PNG/NPY haritalarını değiştirmeden `Preview-Formulas.png` üretir. H, 1−L, işarete bağlı G, Λ=H×G, T, Λ×T ve Lₜ=L+Λ×T ayrı etiketlenir; ham NPY üzerinden formül hatası ve min/max/std gösterilir. Önceden kaydedilmiş bir klasör için `python map_preview.py /path/to/TrainingVisuals` çalıştırılabilir.
 
@@ -115,4 +120,4 @@ H, G, Λ: 1 kanal; T, ΔL, Lₜ: 3 kanal. G= min_RGB(L) (H<0), aksi halde 1−ma
 
 ### Kontrast zenginleştirilmiş uzamsal H (v4)
 
-H: 12→48→48→48→48→1; 3×3 (dilation 1, 2, 4, 1), 1×1, LeakyReLU 0.1, tanh. Girdiler RGB L, D, log-L, iki yerel kontrast, kenar, normalize log-L ve düşük ışıklı X'in log-parlaklığı/iki yerel kontrastıdır. Hepsi düşük ışık girdisinden türetilir; fiziksel L, tek kanallı G/Λ, RGB T ve ortak kayıp aynıdır. R/L/T sabit, Refinement kapalı pilotta aday doğrulama ile seçildi; 15 LOL-v1 testinde H std 0.00886→0.02796, PSNR 18.2818→18.3033, SSIM 0.75541→0.75469. Bu, birleşik tam kalite artışı kanıtı değildir; aynı protokolle yeniden eğitim gerekir. Mimari kimliği eski checkpointleri kabul etmez.
+Tarihsel V4 H: 12→48→48→48→48→1; 3×3 (dilation 1, 2, 4, 1), 1×1, LeakyReLU 0.1, tanh. Girdiler RGB L, D, log-L, iki yerel kontrast, kenar, normalize log-L ve düşük ışıklı X'in log-parlaklığı/iki yerel kontrastıdır. Hepsi düşük ışık girdisinden türetilir; fiziksel L, tek kanallı G/Λ, RGB T ve ortak kayıp aynıdır. R/L/T sabit, Refinement kapalı pilotta aday doğrulama ile seçildi; 15 LOL-v1 testinde H std 0.00886→0.02796, PSNR 18.2818→18.3033, SSIM 0.75541→0.75469. Bu, birleşik tam kalite artışı kanıtı değildir; aynı protokolle yeniden eğitim gerekir. Mimari kimliği eski checkpointleri kabul etmez.

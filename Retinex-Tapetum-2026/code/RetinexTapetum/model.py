@@ -85,15 +85,15 @@ class DecomNet(nn.Module):
 
 
 class TapetumAttention(nn.Module):
-    """Local RGB attention with full low-image context; 25 -> 32 -> 32 -> 3."""
+    """Local RGB attention with full low-image context; 25 -> 64 -> 64 -> 3."""
     def __init__(self):
         super().__init__()
         self.net = nn.Sequential(
-            nn.Conv2d(25, 32, kernel_size=3, padding=1),
+            nn.Conv2d(25, 64, kernel_size=3, padding=1),
             nn.LeakyReLU(0.1),
-            nn.Conv2d(32, 32, kernel_size=3, padding=1),
+            nn.Conv2d(64, 64, kernel_size=3, padding=1),
             nn.LeakyReLU(0.1),
-            nn.Conv2d(32, 3, kernel_size=1),
+            nn.Conv2d(64, 3, kernel_size=1),
         )
         nn.init.zeros_(self.net[-1].weight)
         nn.init.constant_(self.net[-1].bias, math.log(4.0))
@@ -123,21 +123,21 @@ def spatial_budgets(L):
 
 
 class LambdaMap(nn.Module):
-    """One signed spatial coefficient per pixel; contrast-rich 12→48→48→48→48→1 CNN."""
-    def __init__(self, in_ch=12, base=48):
+    """One signed spatial coefficient per pixel; contrast-rich 12→64→64→64→64→1 CNN."""
+    def __init__(self, in_ch=12, base=64):
         super().__init__()
-        if in_ch != 12 or base != 48:
-            raise ValueError("LambdaMap requires twelve input and 48 feature channels")
+        if in_ch != 12 or base != 64:
+            raise ValueError("LambdaMap requires twelve input and 64 feature channels")
         self.net = nn.Sequential(
-            nn.Conv2d(12, 48, 3, padding=1),
+            nn.Conv2d(12, 64, 3, padding=1),
             nn.LeakyReLU(0.1),
-            nn.Conv2d(48, 48, 3, padding=2, dilation=2),
+            nn.Conv2d(64, 64, 3, padding=2, dilation=2),
             nn.LeakyReLU(0.1),
-            nn.Conv2d(48, 48, 3, padding=4, dilation=4),
+            nn.Conv2d(64, 64, 3, padding=4, dilation=4),
             nn.LeakyReLU(0.1),
-            nn.Conv2d(48, 48, 3, padding=1),
+            nn.Conv2d(64, 64, 3, padding=1),
             nn.LeakyReLU(0.1),
-            nn.Conv2d(48, 1, 1),
+            nn.Conv2d(64, 1, 1),
             nn.Tanh(),
         )
         nn.init.zeros_(self.net[-2].weight)
@@ -223,13 +223,13 @@ class RetinexTapetum(nn.Module):
         5. Reconstruct base image R_low * L_t and refine it with a small residual.
     """
 
-    ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-v4"
+    ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-v5"
 
     def __init__(self, base=64):
         super().__init__()
         self.decom_net = DecomNet(in_ch=3, base=64)
         self.tapetum_net = TapetumAttention()
-        self.lambda_map_net = LambdaMap(in_ch=12, base=48)
+        self.lambda_map_net = LambdaMap(in_ch=12, base=64)
         self.refine_net = ColorRefinement(
             in_ch=13,
             base=max(base // 2, 16),
