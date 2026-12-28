@@ -5,7 +5,7 @@ import ast, json, math, os, re, runpy, shutil, subprocess, sys, time, importlib.
 HERE=Path(__file__).resolve().parent
 MODEL=HERE.name
 ROOT=Path('/content/Retinex-Tapetum-2026')
-DRIVE=Path('/content/drive/MyDrive/Retinex-Tapetum-2026')
+DRIVE=Path(os.environ.get('RETINEX_DRIVE_BASE','/content/drive/MyDrive/Retinex-Tapetum-2026'))
 MODERN=MODEL.startswith('Retinex-Tapetum')
 REFINE=MODEL in ('RetinexNet-Refinement','RetinexNet-3C','Retinex-Tapetum','Retinex-Tapetum-Sequence')
 SEQUENCE='-Sequence' in MODEL
@@ -87,7 +87,7 @@ def backup_before_reset(weights):
 
 def run(argv,environment=None):
     command=[sys.executable,'-u',*map(str,argv)]
-    env=os.environ.copy();env.update(environment or {})
+    env=os.environ.copy();env['RETINEX_DRIVE_BASE']=str(DRIVE);env.update(environment or {})
     with subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1,env=env) as p:
         for line in p.stdout:
             if not line.startswith('PNG_PREVIEW:'):print(line,end='',flush=True)

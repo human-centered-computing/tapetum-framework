@@ -7,6 +7,7 @@ import argparse
 import csv
 import json
 import math
+import os
 from pathlib import Path
 
 MODELS=('RetinexNet', 'RetinexNet-3C-Basic', 'RetinexNet-Refinement', 'RetinexNet-3C', 'Retinex-Tapetum-Basic', 'Retinex-Tapetum', 'Retinex-Tapetum-Basic-Sequence', 'Retinex-Tapetum-Sequence')
@@ -167,7 +168,7 @@ def show():
         with log:
             clear_output(wait=True)
             try:
-                root=Path('/content/drive/MyDrive/Retinex-Tapetum-2026') if save.value else Path('/content/Retinex-Tapetum-2026')
+                root=Path(os.environ.get('RETINEX_DRIVE_BASE','/content/drive/MyDrive/Retinex-Tapetum-2026')) if save.value else Path('/content/Retinex-Tapetum-2026')
                 if save.value and not root.is_dir():
                     from google.colab import drive
                     drive.mount('/content/drive')
