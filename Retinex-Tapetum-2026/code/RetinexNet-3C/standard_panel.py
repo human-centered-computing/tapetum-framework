@@ -39,7 +39,7 @@ def read_literal(path):
     return ast.literal_eval(node[0].value)
 def profile_choices():
     found={}
-    for root in (HERE/'config',ROOT/'config'/MODEL,DRIVE/'config'/MODEL):
+    for root in (HERE/'config',ROOT/'config'/MODEL,DRIVE/'config'/MODEL,ROOT/'code'/MODEL/'config',DRIVE/'code'/MODEL/'config'):
         for p in sorted(root.glob('config-*.py')):
             if not p.is_symlink() and re.fullmatch(r'config-[a-z0-9-]+\.py',p.name):found[p.stem]=p
     return found
@@ -53,7 +53,7 @@ def load_config(name,dataset):
     p=files[name];cfg=read_literal(p)
     if set(cfg)-{'defaults','status'}:raise ValueError('Unsupported legacy profile fields')
     for k,v in cfg.get('defaults',{}).items():
-        if k not in defaults or type(v) not in (float,int) or not math.isfinite(v) or v<=0 or (type(defaults[k])==int and type(v)!=int):raise ValueError('Invalid setting '+k)
+        if k not in defaults or type(v) not in (float,int) or not math.isfinite(v) or (v<=0 and not (k=='val_ratio' and v==0)) or (type(defaults[k])==int and type(v)!=int):raise ValueError('Invalid setting '+k)
         defaults[k]=v
     return {'name':name,'status':cfg.get('status','dataset-config'),'defaults':defaults}
 
@@ -245,7 +245,7 @@ def show(catalog=None):
     def settings():
         p=load_config(profile.value,train.value);d=dict(p['defaults']);d.update({k:w.value for k,w in fields.items()})
         if MODERN:d.update(refinement_ssim=p['weights']['Refinement']['ssim'],refinement_edge_noise=p['weights']['Refinement']['edge_aware_noise'])
-        if any(not math.isfinite(v) or v<=0 for v in d.values()):raise ValueError('Tüm ayarlar pozitif olmalı')
+        if any(not math.isfinite(v) or (v<=0 and not (k=='val_ratio' and v==0)) for k,v in d.items()):raise ValueError('Eğitim ayarları geçersiz')
         return d,p
     def change(*_):
         try:

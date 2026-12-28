@@ -1,0 +1,16 @@
+# Explicit dataset baseline; not Optuna optimized.
+PROFILE = {'defaults': {'batch': 16,
+              'crop': 96,
+              'epochs': 100,
+              'epochs_decom': 100,
+              'epochs_relight': 100,
+              'lr': 0.001,
+              'pool': 15,
+              'seed': 42,
+              'strength': 1.0,
+              'val_ratio': 0.0,
+              'w_char': 1.0,
+              'w_ssim': 0.35,
+              'width': 32,
+              'window': 3},
+ 'status': 'baseline-not-optimized'}
