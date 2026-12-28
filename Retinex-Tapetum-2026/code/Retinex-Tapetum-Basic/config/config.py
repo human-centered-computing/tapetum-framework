@@ -99,6 +99,8 @@ import ast,hashlib,math,re,os
 CONFIG_DIR=Path(__file__).resolve().parent
 DRIVE_CONFIG_DIR=Path(os.environ.get('RETINEX_DRIVE_BASE','/content/drive/MyDrive/Retinex-Tapetum-2026'))/'config'/CONFIG_DIR.parent.name
 LOCAL_CONFIG_DIR=Path('/content/Retinex-Tapetum-2026/config')/CONFIG_DIR.parent.name
+CODE_CONFIG_DIR=Path('/content/Retinex-Tapetum-2026/code')/CONFIG_DIR.parent.name/'config'
+DRIVE_CODE_CONFIG_DIR=Path(os.environ.get('RETINEX_DRIVE_BASE','/content/drive/MyDrive/Retinex-Tapetum-2026'))/'code'/CONFIG_DIR.parent.name/'config'
 def dataset_label(path):
     path=Path(path)
     return path.parent.name+' / '+path.name if path.parent.name in ('LOL-v2','LSRW') else path.name
@@ -108,6 +110,8 @@ def profile_files(extra=None):
     roots=[CONFIG_DIR]
     if LOCAL_CONFIG_DIR.is_dir():roots.append(LOCAL_CONFIG_DIR)
     if DRIVE_CONFIG_DIR.is_dir():roots.append(DRIVE_CONFIG_DIR)
+    if CODE_CONFIG_DIR.is_dir():roots.append(CODE_CONFIG_DIR)
+    if DRIVE_CODE_CONFIG_DIR.is_dir():roots.append(DRIVE_CODE_CONFIG_DIR)
     if extra is not None:roots.append(Path(extra))
     files={}
     for root in roots:
