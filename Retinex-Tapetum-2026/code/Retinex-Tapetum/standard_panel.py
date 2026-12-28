@@ -374,7 +374,7 @@ def show(catalog=None):
     builtins._retinex_dataset_refresh_callbacks[MODEL]=refresh_all
     training=[train,profile,profile_info,mode]+([frozen] if REFINE else [])+[W.HBox([w for w in list(fields.values())[i:i+2]]) for i in range(0,len(fields),2)]+[train_maps,after,W.HBox([train_button,reset_button]),tl]
     testing=[trained,test,test_target,saved,test_override]+([test_base_override] if REFINE else [])+[W.VBox([W.HBox(list(metrics.values())[i:i+3]) for i in range(0,len(metrics),3)]),test_maps,test_button,el]
-    hpo_phase=dropdown('Optuna aşaması',[('Base','base'),('Refinement (Base sabit)','refinement')]);hpo_trials=W.IntText(description='Her hedef için deneme',value=12);hpo_epochs=W.IntText(description='Deneme epoch',value=25);hpo_start=W.Button(description='Optuna aramasını başlat',button_style='warning');hpo_log=W.Output()
+    hpo_phase=dropdown('Optuna aşaması',[('Base + Refinement (Train içi)','all'),('Base','base'),('Refinement (aramaya özel Base)','refinement')]);hpo_trials=W.IntText(description='Her hedef için deneme',value=12);hpo_epochs=W.IntText(description='Deneme epoch',value=100);hpo_start=W.Button(description='Optuna aramasını başlat',button_style='warning');hpo_log=W.Output()
     def search(_):
         with hpo_log:
             clear_output(wait=True);set_busy(True);hpo_start.disabled=True
@@ -385,9 +385,9 @@ def show(catalog=None):
                 if importlib.util.find_spec('optuna') is None:subprocess.run([sys.executable,'-m','pip','install','optuna'],check=True)
                 cfg=DRIVE/'config'/MODEL;out=DRIVE/'optuna'/MODEL/label(train.value)
                 cmd=[HERE/'hpo.py','--dataset',data[train.value][0],'--out',out,'--phase',hpo_phase.value,'--profile',profile.value,'--trials',str(hpo_trials.value),'--epochs',str(hpo_epochs.value),'--start','--publish-profile','--profile-dir',cfg]
-                if hpo_phase.value=='refinement':cmd+=['--checkpoint',choose_frozen(train.value)]
+                # HPO fits a separate inner-Train Base; never use full-Train benchmark weights.
                 run(cmd);print('Config kaydı:',cfg,flush=True)
             except (Exception,KeyboardInterrupt) as exc:print('Arama durdu:',exc,flush=True)
             finally:set_busy(False);hpo_start.disabled=False;refresh_all()
     hpo_start.on_click(search)
-    display(W.VBox([refresh,W.HTML('<h4>Eğitim</h4>'),W.VBox(training,layout=W.Layout(border='1px solid #bbb',padding='10px')),W.HTML('<h4>Test</h4>'),W.VBox(testing,layout=W.Layout(border='1px solid #bbb',padding='10px')),W.HTML('Checkpoint her zaman Drive’a gider. Görseller önce Colab’a yazılır, kayıt açıkken işlem sonunda Drive’a aktarılır. Mevcut hedef otomatik tarihli yedeklenir.'),autosave,save_button,sl,W.HTML("<h4>Optuna (yalnız doğrulama; isteğe bağlı)</h4>"),hpo_phase,hpo_trials,hpo_epochs,hpo_start,hpo_log]))
+    display(W.VBox([refresh,W.HTML('<h4>Eğitim</h4>'),W.VBox(training,layout=W.Layout(border='1px solid #bbb',padding='10px')),W.HTML('<h4>Test</h4>'),W.VBox(testing,layout=W.Layout(border='1px solid #bbb',padding='10px')),W.HTML('Checkpoint her zaman Drive’a gider. Görseller önce Colab’a yazılır, kayıt açıkken işlem sonunda Drive’a aktarılır. Mevcut hedef otomatik tarihli yedeklenir.'),autosave,save_button,sl,W.HTML("<h4>Optuna (yalnız Train içinde; Test kullanılmaz)</h4>"),hpo_phase,hpo_trials,hpo_epochs,hpo_start,hpo_log]))
