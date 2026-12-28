@@ -10,13 +10,38 @@ DRIVE=Path('/content/drive/MyDrive/Retinex-Tapetum-2026')
 MODEL='RetinexTapetum'
 FULL=('psnr','ssim','lpips')
 METRICS=FULL+('niqe','brisque','pi','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','performance','visual')
-def catalog_modes(catalog):
+def discovered_datasets(root):
+    # Only completed paired datasets are visible; staging/partial folders are excluded.
+    root=Path(root)
+    if not root.is_dir():return {}
+    extensions={'.png','.jpg','.jpeg','.bmp','.tif','.tiff','.webp'}
+    def paired(p):
+        def names(d):
+            return {f.stem.casefold() for f in d.iterdir() if f.is_file() and f.suffix.lower() in extensions}
+        for split in ('Train','Test'):
+            lo,hi=p/split/'Low',p/split/'Normal'
+            if not lo.is_dir() or not hi.is_dir():return False
+            a,b=names(lo),names(hi)
+            if not a or a!=b:return False
+        return True
+    result={}
+    for p in sorted(root.iterdir()):
+        if not p.is_dir() or p.name.startswith('.') or '.partial' in p.name or 'backup' in p.name.lower():continue
+        if paired(p):result[p.name]=True
+        else:
+            for q in sorted(p.iterdir()):
+                if q.is_dir() and not q.name.startswith('.') and '.partial' not in q.name and paired(q):
+                    result[p.name+' / '+q.name]=True
+    return result
+
+def catalog_modes(catalog, datasets_root=None):
     out={x:True for x in ('RetinexNet-Dataset','LOL-v1','LOL-v2 / Real_captured','LOL-v2 / Synthetic','UHD-LL down4','UHD-LL 4K','LSRW / Huawei','LSRW / Nikon','LoLI-Street')}
     out.update({x:False for x in ('LIME','DICM','MEF','NPE','VV')})
     for k,row in catalog.items():
         mode=str(row.get('mode','')).lower()
         if mode=='paired':out[k]=True
         elif mode in ('unpaired','no_reference','no-reference','unpaired_rgb','unpaired-rgb','reference-free'):out[k]=False
+    out.update(discovered_datasets(datasets_root if datasets_root is not None else ROOT/'datasets'))
     return out
 def show(catalog=None):
     import ipywidgets as W
@@ -25,7 +50,8 @@ def show(catalog=None):
         from google.colab import output
         output.enable_custom_widget_manager()
     except ImportError:pass
-    catalog=catalog or {};modes=catalog_modes(catalog)
+    global refresh_registered_datasets
+    catalog={} if catalog is None else catalog;modes=catalog_modes(catalog)
     train=W.Dropdown(description='Eğitim verisi',options=[k for k,v in modes.items() if v],value='RetinexNet-Dataset',layout=W.Layout(width='95%'))
     test=W.Dropdown(description='Test verisi',options=list(modes),value='RetinexNet-Dataset',layout=W.Layout(width='95%'))
     nums={k:(W.IntText if type(v)==int else W.FloatText)(description=k,value=v) for k,v in
@@ -40,10 +66,25 @@ def show(catalog=None):
     route=Routing(W,MODEL,train,test,save,test_save,ROOT,DRIVE)
     trb=W.Button(description='Eğitimi başlat',button_style='success');teb=W.Button(description='Testi başlat',button_style='info');tl=W.Output();el=W.Output()
     def refresh(_=None):
+        if test.value not in modes:return
         for k in FULL:
             if not modes[test.value] and not m[k].disabled:remember[k]=m[k].value
             m[k].disabled=not modes[test.value];m[k].value=remember[k] if modes[test.value] else False
     test.observe(refresh,names='value');refresh()
+    dataset_refresh=W.Button(description='Veri setlerini yenile',icon='refresh')
+    dataset_status=W.HTML('')
+    def refresh_datasets(_=None):
+        if trb.disabled or teb.disabled:return
+        old_train,old_test=train.value,test.value
+        modes.clear();modes.update(catalog_modes(catalog))
+        train.options=[k for k,v in modes.items() if v]
+        test.options=list(modes)
+        if old_train in train.options:train.value=old_train
+        if old_test in test.options:test.value=old_test
+        refresh()
+        dataset_status.value='Tamamlanmış veri setleri güncellendi.'
+    dataset_refresh.on_click(refresh_datasets)
+    refresh_registered_datasets=refresh_datasets
     def apply(d):
         if trb.disabled or teb.disabled:raise RuntimeError('Çalışan eğitim/test ayarları değiştirilmez')
         standards.bind(d,{'train_dataset':[train],'test_dataset':[test],'epochs':[nums['epochs']],'batch':[nums['batch_size']],
@@ -118,5 +159,5 @@ def show(catalog=None):
             finally:trb.disabled=teb.disabled=False
     trb.on_click(on_train);teb.on_click(on_test)
     display(W.VBox([W.HTML('<h3>RetinexTapetum — Ortak Eğitim ve Test: L_t = L + Λ × T</h3>'),route.panel,
-      W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
+      dataset_refresh,dataset_status,W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
       train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,W.VBox(list(m.values())),test_png,W.HBox([test_over,test_backup,test_save]),teb,el]))
