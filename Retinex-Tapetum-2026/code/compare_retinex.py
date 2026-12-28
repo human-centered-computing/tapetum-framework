@@ -10,7 +10,7 @@ import math
 import os
 from pathlib import Path
 
-MODELS=('RetinexNet', 'RetinexNet-3C-Basic', 'RetinexNet-Refinement', 'RetinexNet-3C', 'Retinex-Tapetum-Basic', 'Retinex-Tapetum', 'Retinex-Tapetum-Basic-Sequence', 'Retinex-Tapetum-Sequence')
+MODELS=('RetinexNet', 'RetinexNet-3C-Basic', 'RetinexNet-Refinement', 'RetinexNet-3C', 'Retinex-Tapetum-Basic', 'Retinex-Tapetum', 'Retinex-Tapetum-Basic-Sequence', 'Retinex-Tapetum-Sequence', 'Retinex-Tapetum-Basic-0-1')
 
 def result_path(root, model, dataset, training=None):
     if model not in MODELS:
@@ -84,7 +84,7 @@ EXPORTS={
     'RetinexNet-3C':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Base','Refined':'Enhanced'},
     'RetinexNet-Refinement':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Base','Refined':'Enhanced'},
 }
-for _m in ('Retinex-Tapetum-Basic','Retinex-Tapetum-Basic-Sequence'):
+for _m in ('Retinex-Tapetum-Basic','Retinex-Tapetum-Basic-Sequence','Retinex-Tapetum-Basic-0-1'):
     EXPORTS[_m]={'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Enhanced','RGBAttentionMap':'RGBAttentionMap','DarknessGatedSpatialAmplificationMap':'DarknessGatedSpatialAmplificationMap'}
 for _m in ('Retinex-Tapetum','Retinex-Tapetum-Sequence'):
     EXPORTS[_m]={**EXPORTS['Retinex-Tapetum-Basic'],'Enhanced':'Base','Refined':'Enhanced'}

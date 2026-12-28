@@ -120,6 +120,22 @@
       "refinement": {
         "Refined": true
       }
+    },
+    "Retinex-Tapetum-Basic-0-1": {
+      "reflectance": {
+        "Reflectance": true
+      },
+      "illumination": {
+        "Illumination": true
+      },
+      "enhancement": {
+        "Enhanced": true,
+        "components": {
+          "RGBAttentionMap": true,
+          "DarknessGatedSpatialAmplificationMap": true
+        }
+      },
+      "refinement": {}
     }
   }
 }
