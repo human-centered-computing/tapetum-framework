@@ -24,8 +24,8 @@ def run(dataset,checkpoint,out,epochs=100,alpha=1.,gradient=0.,color=0.,mode='li
     b=torch.load(checkpoint,map_location=device,weights_only=True);p=b['protocol']
     if b.get('phase')!='base':raise ValueError('Input must be a Base-stage best checkpoint')
     if w.checkpoint_attention_hf(p):raise ValueError('Current T25 architecture required')
-    data=w.pairs(dataset,'Train');random.Random(p.get('split_seed',p['seed'])).shuffle(data)
-    n=max(1,round(len(data)*.1));va,tr=data[:n],data[n:]
+    tr=w.pairs(dataset,'Train');va=[]
+    print(f'Official split: {len(tr)} Train pairs; 0 held out for validation',flush=True)
     if w.fingerprint(tr)!=p['train'] or w.fingerprint(va)!=p['validation']:raise ValueError('Train/validation differs from frozen Base')
     m=w.RetinexTapetum(base=p['base'],attention_high_frequency=False).to(device)
     base_state={k:v for k,v in b['model'].items() if not k.startswith('refine_net.')}
@@ -41,7 +41,7 @@ def run(dataset,checkpoint,out,epochs=100,alpha=1.,gradient=0.,color=0.,mode='li
     profile=copy.deepcopy(p.get('profile',{'defaults':copy.deepcopy(JOINT_DEFAULTS)}))
     profile['defaults']['refinement_alpha']=alpha
     proto=copy.deepcopy(p);proto.update(loss_protocol=w.REFINEMENT_EXPERIMENT_PROTOCOL,
-        training_mode='refinement-only',base_only=False,refinement_epochs=epochs,profile=profile,sources=w.sources(),
+        training_mode='refinement-only',checkpoint_selection='terminal_epoch',data_split='official_train_test',base_only=False,refinement_epochs=epochs,profile=profile,sources=w.sources(),
         base_checkpoint_sha=w.sha(checkpoint),refinement_profile={k:v for k,v in refine_profile.items() if k!='domains'},refinement_objective=dict(alpha=alpha,mode=mode,head=head,multiscale_gradient=gradient,color=color,ssim_weight=ssim_weight,edge_noise_weight=edge_noise_weight))
     proto['weights']['Refinement']=copy.deepcopy(refine_profile['weights']['Refinement'])
     out.parent.mkdir(parents=True,exist_ok=True)
@@ -65,20 +65,18 @@ def run(dataset,checkpoint,out,epochs=100,alpha=1.,gradient=0.,color=0.,mode='li
             for x,y,ctx in w.batch(tr,p['batch'],p['crop'],p['seed'],p['epochs']+ep,device):
                 opt.zero_grad(set_to_none=True);loss=forward(x,y,ctx);loss.backward()
                 torch.nn.utils.clip_grad_norm_(m.refine_net.parameters(),refine_profile['defaults']['refinement_grad_clip'],error_if_nonfinite=True);opt.step();scores.append(float(loss.detach()))
-            m.eval();vals=[]
-            with torch.no_grad():
-                for _,a,z in va:
-                    x,y,ctx=w.center(a,z,p['crop'],device);vals.append(float(forward(x,y,ctx)))
-            val=statistics.mean(vals);history.append(dict(epoch=ep+1,phase='refinement',phase_epoch=ep+1,train=statistics.mean(scores),validation=val))
-            improved=val<best;best=min(val,best)
+            m.eval()
+            val=statistics.mean(scores)
+            history.append(dict(epoch=ep+1,phase='refinement',phase_epoch=ep+1,train=val))
+            improved=True;best=val
             state=dict(model=m.state_dict(),optimizer=opt.state_dict(),protocol=proto,phase='refinement',epoch=ep+1,history=history,best=best)
             if improved:w.atomic_pt(stage/'best.pt',state)
             w.atomic_pt(stage/'last.pt',state)
-            print(f'Refinement | Epoch {ep+1}/{epochs} | loss {history[-1]["train"]:.6f} | val {val:.6f}',flush=True)
+            print(f'Refinement | Epoch {ep+1}/{epochs} | loss {history[-1]["train"]:.6f} | terminal checkpoint',flush=True)
             if png:
                 try:
                     with torch.no_grad():
-                        k,a,z=va[0];x,y,ctx=w.center(a,z,p['crop'],device);v=m(x,attention_context=ctx)
+                        k,a,z=tr[0];x,y,ctx=w.center(a,z,p['crop'],device);v=m(x,attention_context=ctx)
                         dest=(Path(visual_root) if visual_root else stage/'TrainingVisuals')/'refinement'/f'epoch-{ep+1:04d}'/k
                         names=w.export_pngs(dest,v,x,y,True,raw_intermediates=True,residual_scale=alpha)
                         import numpy as np

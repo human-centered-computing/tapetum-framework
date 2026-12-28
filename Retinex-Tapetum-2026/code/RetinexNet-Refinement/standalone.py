@@ -246,7 +246,7 @@ def main():
     base.add_argument('--epochs-decom',type=int,default=100);base.add_argument('--epochs-relight',type=int,default=100);base.add_argument('--batch',type=int,default=16);base.add_argument('--crop',type=int,default=96);base.add_argument('--lr',type=float,default=.001);base.add_argument('--seed',type=int,default=42)
     for q in (tr,te):
         q.add_argument('--dataset',type=Path,required=True);q.add_argument('--frozen',type=Path,required=True);q.add_argument('--output',type=Path,required=True)
-    for k,v in {'epochs':100,'batch':16,'crop':96,'seed':42,'lr':.001,'width':32,'pool':15,'window':3,'strength':1.,'val-ratio':.1,'w-char':1.,'w-ssim':.35}.items():
+    for k,v in {'epochs':100,'batch':16,'crop':96,'seed':42,'lr':.001,'width':32,'pool':15,'window':3,'strength':1.,'val-ratio':0.0,'w-char':1.,'w-ssim':.35}.items():
         tr.add_argument('--'+k,type=type(v),default=v,dest=k)
     tr.add_argument('--inputs',nargs='+',choices=['low','reflectance','illumination','relit','clean-reflectance','clean-illumination','structure'],default=['low','structure'])
     tr.add_argument('--device',choices=['cuda','cpu'],default='cuda')

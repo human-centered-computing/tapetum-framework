@@ -189,10 +189,10 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
     if refinement_head not in ('original','cnn64') or residual_mode not in ('tanh','linear'):raise ValueError('Invalid model choice')
     if min(epochs,batch_size,base)<1 or crop<16 or not 0<lr:raise ValueError('Invalid settings')
     if device=='cuda' and not torch.cuda.is_available():raise RuntimeError('GPU required')
-    items=pairs(dataset,'Train');ids=list(items);random.Random(42).shuffle(ids)
-    n=max(1,round(len(ids)*.1));tr,va=ids[n:],ids[:n]
-    if not tr:raise ValueError('Need at least two Train pairs')
-    protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation=fingerprint(va),split_seed=42,epochs=epochs,
+    tr=pairs(dataset,'Train');va=[]
+    # Official split: every Train pair is eligible for fitting; Test is not read by training.
+    print(f'Official split: {len(tr)} Train pairs; 0 held out for validation',flush=True)
+    protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation={},checkpoint_selection='terminal_epoch',data_split='official_train_test',epochs=epochs,
           batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T 25->64->64->3; global context calculated before crop; signed Wiener HF only in Refinement; Tapetum edge-aware noise weight 0.05; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset_label(dataset))
     chosen=load_profile(profile,dataset_label(dataset))
@@ -257,11 +257,11 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
         if sequence and epoch>=decomposition_epochs and phase=='decomposition':
             frozen=torch.load(stage/'decomposition-best.pt',map_location=device,weights_only=True)
             model.load_state_dict(frozen['model']);phase='base';best=float('inf');opt=configure(phase)
-            print('DecomNet tamamlandı; en iyi ağırlıklar donduruldu. H ve T birlikte öğreniyor.',flush=True)
+            print('DecomNet tamamlandı; son epoch ağırlıkları donduruldu. H ve T birlikte öğreniyor.',flush=True)
         if refinement_epochs and epoch>=decomposition_epochs+epochs and phase=='base':
             frozen=torch.load(stage/'base-best.pt',map_location=device,weights_only=True)
             model.load_state_dict(frozen['model']);phase='refinement';best=float('inf');opt=configure(phase)
-            print('Aşama 2/2: En iyi Base checkpoint yüklendi; DecomNet, T ve H donduruldu. Yalnız Refinement öğreniyor.',flush=True)
+            print('Aşama 2/2: Son Base checkpoint yüklendi; DecomNet, T ve H donduruldu. Yalnız Refinement öğreniyor.',flush=True)
         model.train()
         if phase=='decomposition':
             for net in (model.tapetum_net,model.lambda_map_net,model.refine_net):net.eval()
@@ -274,26 +274,24 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
             torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad],chosen['defaults']['refinement_grad_clip' if phase=='refinement' else 'grad_clip'],error_if_nonfinite=True);opt.step()
             scores.append(float(loss.detach()))
             for k,z in terms.items():groups.setdefault(k,[]).append(z)
-        model.eval();vals=[]
-        with torch.no_grad():
-            for k,p,q in va:
-                x,y,context=center(p,q,crop,device);loss,_=forward_loss(x,y,context,phase);vals.append(float(loss))
-        val=statistics.mean(vals);record=dict(epoch=epoch+1,train=statistics.mean(scores),validation=val,losses={k:statistics.mean(v) for k,v in groups.items()})
+        model.eval()
+        val=statistics.mean(scores)
+        record=dict(epoch=epoch+1,train=val,losses={k:statistics.mean(v) for k,v in groups.items()})
         if staged:record.update(phase=phase,phase_epoch=epoch+1 if phase=='decomposition' else epoch+1-decomposition_epochs if phase=='base' else epoch+1-decomposition_epochs-epochs)
         history.append(record)
-        improved=val<best;best=min(best,val)
+        improved=True;best=val  # terminal epoch, no validation or test selection
         state=dict(protocol=protocol,epoch=epoch+1,phase=phase,model=model.state_dict(),optimizer=opt.state_dict(),history=history,best=best)
         if improved:atomic_pt(stage/('decomposition-best.pt' if phase=='decomposition' else 'base-best.pt' if phase=='base' else 'best.pt'),state)
         atomic_pt(stage/'last.pt',state)
         if staged:
             phase_n=decomposition_epochs if phase=='decomposition' else epochs if phase=='base' else refinement_epochs
-            print(f'{ {"decomposition":"DecomNet","base":"Tapetum" if sequence else "Base","refinement":"Refinement"}[phase] } | Epoch {record["phase_epoch"]}/{phase_n} | loss {record["train"]:.6f} | val {val:.6f}',flush=True)
-        else:print(f'Epoch {epoch+1}/{epochs} | loss {record["train"]:.6f} | val {val:.6f}',flush=True)
+            print(f'{ {"decomposition":"DecomNet","base":"Tapetum" if sequence else "Base","refinement":"Refinement"}[phase] } | Epoch {record["phase_epoch"]}/{phase_n} | loss {record["train"]:.6f} | terminal checkpoint',flush=True)
+        else:print(f'Epoch {epoch+1}/{epochs} | loss {record["train"]:.6f} | terminal checkpoint',flush=True)
         # A visualization is optional; never let it prevent saving an epoch.
         if png:
             try:
                 with torch.no_grad():
-                    k,p,q=va[0];x,y,context=center(p,q,crop,device);v=infer(model,x,switches(False,False,False,False)) if phase=='decomposition' else model(x,y,attention_context=context,refinement_enabled=phase!='base')
+                    k,p,q=tr[0];x,y,context=center(p,q,crop,device);v=infer(model,x,switches(False,False,False,False)) if phase=='decomposition' else model(x,y,attention_context=context,refinement_enabled=phase!='base')
                     target=(Path(visual_root) if visual_root else stage/'TrainingVisuals')/phase/f'epoch-{record.get("phase_epoch",epoch+1):04d}'/k
                     names=export_pngs(target,v,x,y,True)
                     ev.montage(target/'Preview.png',[(n,target/(n+'.png')) for n in names])
