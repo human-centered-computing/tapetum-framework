@@ -3,7 +3,7 @@ import runpy,tempfile,json,builtins
 from PIL import Image
 import IPython.display,torch
 root=Path(__file__).resolve().parent
-names=["RetinexNet","RetinexNet-3C-Basic","RetinexNet-Refinement","RetinexNet-3C","Retinex-Tapetum-Basic","Retinex-Tapetum","Retinex-Tapetum-Basic-Sequence","Retinex-Tapetum-Sequence"]
+names=["RetinexNet","RetinexNet-3C-Basic","RetinexNet-Refinement","RetinexNet-3C","Retinex-Tapetum-Basic","Retinex-Tapetum","Retinex-Tapetum-Basic-Sequence","Retinex-Tapetum-Sequence","Retinex-Tapetum-Basic-0-1"]
 def flat(w):return [w]+[v for c in getattr(w,"children",()) for v in flat(c)]
 def test_reset_resume_all():
     for name in names:

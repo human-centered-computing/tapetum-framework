@@ -1,0 +1,3 @@
+# Retinex-Tapetum-Basic-0-1
+
+Controlled ablation of Retinex-Tapetum-Basic. No Refinement. Only the spatial family changes: H = sigmoid(z) in [0,1], Lambda = H*(1-max_RGB(L)), L_t = L+T*Lambda. The detached spatial supervision target is constrained to [0,1]. Initial illumination matches signed H=tanh(1); parameter counts, topology, other losses, training defaults and dataset profiles are identical. Checkpoints and results are independent. Train on all official Train pairs, evaluate official Test only after training. Compare noise, PSNR, SSIM, LPIPS and detail preservation on the same image pairs. Four separate 100-epoch baseline runs. No Optuna.
