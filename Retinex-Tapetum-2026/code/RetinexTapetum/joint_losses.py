@@ -3,11 +3,11 @@ import torch
 import torch.nn.functional as F
 from losses import charbonnier_loss,ssim_loss,chroma_consistency_loss,illumination_smoothness_loss,rgb_to_luminance
 
-LOSS_PROTOCOL="joint-rgb-tapetum-structure-v1"
+LOSS_PROTOCOL="joint-rgb-tapetum-structure-chroma1-v2"
 
 WEIGHTS={
  'Decomposition':{'recon_low':1.,'recon_high':1.,'cross_low':.001,'cross_high':.001,'smooth_low':.1,'smooth_high':.1,'reflectance':.01},
- 'RGB':{'charbonnier':1.,'ssim':.35,'chroma':.12},
+ 'RGB':{'charbonnier':1.,'ssim':.35,'chroma':1.},
  'RGBTapetum':{'ssim':.65,'attention_target':1.,'lab_chroma':1.,'color_residual':.1,'multiscale_gradient':.2},
  'Spatial':{'luminance_charbonnier':1.,'luminance_ssim':.35,'illumination_smoothness':.06,'spatial_target':.5},
  'Refinement':{'charbonnier':1.,'ssim':.35}

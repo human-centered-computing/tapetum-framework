@@ -25,7 +25,7 @@ Tek toplam kayıp = Decomposition + RGB + RGB Tapetum + Spatial + Refinement. Or
 | DecomNet | L1 yansıma tutarlılığı | .01 | İki yansıma haritasını birbirine yaklaştırır |
 | RGB | Charbonnier | 1 | Tapetum temel görüntüsünün piksel farkı |
 | RGB | SSIM | .35 | Temel görüntünün yapısal benzerliği |
-| RGB | Chroma | .12 | Renk oranlarını korur |
+| RGB | Chroma | 1 | Renk oranlarını korur |
 | RGB Tapetum | Ek SSIM | .65 | T toplam SSIM katsayısı 1 |
 | RGB Tapetum | Güven ağırlıklı erişilebilir T hedefi | 1 | Sıfıra yakın eğim veya [0,1] dışında hedefler maskelenir |
 | RGB Tapetum | Lab renk kaybı | 1 | Referans renk bileşenlerini eşler |
@@ -49,7 +49,7 @@ Adam, tek optimizer, varsayılan LR 0.0001, gradyan normu sınırı 1.0. Ortak b
 - [evaluate_metrics.py](evaluate_metrics.py) diğer modellerle aynı doğrulanmış 8-bit RGB değerlendirme motorudur. Karşılaştırmanın ana hedefi RetinexNet; yeni modelin gerçek GPU eğitimi ve ortak karşılaştırma paneline eklenmesi henüz doğrulanmadı.
 
 
-**64 özellik kanallı kapasite varyantı (v5):** Varsayılan base=64 için 377.879 eğitilebilir parametre (önceki V4: 292.679; +85.200). Yalnız gizli özellik genişlikleri değişir: T 25→64→64→3, H 12→64→64→64→64→1. DecomNet 64 ve Refinement varsayılan 32 özellik kanalı olarak sabit kalır. H/G/Λ tek, T ve Lₜ üç kanallıdır; matematiksel formül değişmez. Kayıp protokolü `joint-rgb-tapetum-structure-v1` korunur. Yeni mimari ayrı eğitim gerektirir; önceki V4 checkpoint ve sonuçları korunmalıdır.
+**64 özellik kanallı kapasite varyantı (v5):** Varsayılan base=64 için 377.879 eğitilebilir parametre (önceki V4: 292.679; +85.200). Yalnız gizli özellik genişlikleri değişir: T 25→64→64→3, H 12→64→64→64→64→1. DecomNet 64 ve Refinement varsayılan 32 özellik kanalı olarak sabit kalır. H/G/Λ tek, T ve Lₜ üç kanallıdır; matematiksel formül değişmez. Kayıp protokolü `joint-rgb-tapetum-structure-chroma1-v2`: yalnız kromatik tutarlılık katsayısı 0.12 yerine 1; diğer kayıplar değişmez. Yeni mimari ayrı eğitim gerektirir; önceki V4 checkpoint ve sonuçları korunmalıdır.
 
 ## Bağımsız model klasörü (Colab paneli ve proje üst klasörü olmadan)
 

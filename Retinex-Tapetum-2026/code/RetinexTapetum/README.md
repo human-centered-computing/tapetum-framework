@@ -13,7 +13,7 @@ Independent successor, for controlled comparison with RetinexNet. All trainable 
 | Group | Terms and coefficients |
 |---|---|
 | Decomposition | Low/high reconstruction 1 each, mutual low/high 0.001 each, illumination smoothness low/high 0.1 each, reflectance consistency 0.01 |
-| RGB | Charbonnier 1, SSIM 0.35, chroma 0.12 |
+| RGB | Charbonnier 1, SSIM 0.35, chroma 1 |
 | RGB Tapetum (isolated auxiliary) | SSIM 0.65, confidence-weighted feasible T target 1, Lab chroma 1, color residual 0.1, multiscale signed RGB gradient 0.2 |
 | Spatial | Luminance Charbonnier 1, luminance SSIM 0.35, illumination smoothness 0.06, detached spatial target 0.5 |
 | Refinement | Charbonnier 1, SSIM 0.35 |
@@ -23,7 +23,7 @@ One Adam optimizer, default LR 0.0001, gradient clipping 1.0. No adversarial dis
 [workflow.py](workflow.py) trains and evaluates independently, with protocol-checked checkpoints and matching 8-bit metric conventions. [colab_ui.py](colab_ui.py) uses the shared project routing and adjustable defaults; optional intermediate PNGs in training and testing are for observation only. Resume uses checkpoint state, not pictures. Result weights go to `models/RetinexTapetum/<dataset>/checkpoints`, results to `results/RetinexTapetum/<dataset>`; Test mode uses a dated configurable run folder. Synthetic CPU training and test checks pass; real GPU training and integration in the common comparison selector are not yet verified.
 
 
-**Width64 capacity variant (v5):** 377,879 trainable parameters at default base 64 (previous V4: 292,679; +85,200). T: 25→64→64→3, H: 12→64→64→64→64→1; only hidden widths changed. The three-channel DecomNet remains width 64, the residual refiner remains unchanged (default width 32); the one-channel H/G/Λ, RGB T output and illumination equations do not change. Training loss protocol remains `joint-rgb-tapetum-structure-v1`, with auxiliary gradients isolated to the T CNN. This new architecture needs a fresh controlled training run; the prior V4 checkpoint and reference outputs remain historical.
+**Width64 capacity variant (v5):** 377,879 trainable parameters at default base 64 (previous V4: 292,679; +85,200). T: 25→64→64→3, H: 12→64→64→64→64→1; only hidden widths changed. The three-channel DecomNet remains width 64, the residual refiner remains unchanged (default width 32); the one-channel H/G/Λ, RGB T output and illumination equations do not change. Training loss protocol `joint-rgb-tapetum-structure-chroma1-v2` uses chroma consistency 1 rather than 0.12; all other terms remain unchanged, with auxiliary gradients isolated to the T CNN. This new architecture needs a fresh controlled training run; the prior V4 checkpoint and reference outputs remain historical.
 
 ## Portable model folder (without Colab UI or project siblings)
 

@@ -54,6 +54,28 @@ class Joint(unittest.TestCase):
         self.assertTrue(torch.isfinite(loss))
         import workflow as w
         self.assertIn('attention_target',w.WEIGHTS['RGBTapetum'])
+    def test_chroma_weight_exact_gradient(self):
+        from joint_losses import joint_objective,WEIGHTS,LOSS_PROTOCOL
+        from losses import chroma_consistency_loss
+        self.assertEqual(WEIGHTS['RGB']['chroma'],1.)
+        self.assertEqual(LOSS_PROTOCOL,'joint-rgb-tapetum-structure-chroma1-v2')
+        torch.manual_seed(42);m=RetinexTapetum(base=8)
+        x=torch.rand(1,3,16,16);y=torch.rand_like(x)
+        out=m(x,y);param=m.tapetum_net.net[-1].weight
+        loss1,_=joint_objective(out,x,y,m.tapetum_net)
+        grad1,=torch.autograd.grad(loss1,param,retain_graph=True)
+        try:
+            WEIGHTS['RGB']['chroma']=.12
+            loss0,_=joint_objective(out,x,y,m.tapetum_net)
+            grad0,=torch.autograd.grad(loss0,param,retain_graph=True)
+        finally:
+            WEIGHTS['RGB']['chroma']=1.
+        chroma=chroma_consistency_loss(out['base_enhanced'],y)
+        gg,=torch.autograd.grad(chroma,param)
+        torch.testing.assert_close(loss1-loss0,.88*chroma)
+        torch.testing.assert_close(grad1-grad0,.88*gg,rtol=2e-3,atol=2e-7)
+        self.assertTrue(gg.abs().sum()>0)
+
     def test_rgb_tapetum_auxiliary_gradient_isolation(self):
         from joint_losses import rgb_tapetum_auxiliary,WEIGHTS
         from model import TapetumAttention
