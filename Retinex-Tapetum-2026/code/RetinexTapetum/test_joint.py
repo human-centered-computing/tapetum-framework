@@ -28,6 +28,22 @@ class Joint(unittest.TestCase):
             ps=list(getattr(m,name).parameters())
             self.assertTrue(all(p.grad is not None and p.grad.isfinite().all() for p in ps),name)
             self.assertTrue(any(p.grad.abs().sum()>0 for p in ps),name)
+    def test_attention_context_and_controls(self):
+        from model import TapetumAttention
+        from joint_losses import attention_target_loss
+        x=torch.rand(2,3,23,25);m=RetinexTapetum(base=8)
+        c=TapetumAttention.global_features(x)
+        self.assertEqual(tuple(c.shape),(2,9,1,1))
+        self.assertEqual(sum(p.numel() for p in m.tapetum_net.parameters()),16579)
+        learned=m(x,attention_context=c)
+        torch.testing.assert_close(learned['tapetum_attention'],torch.full_like(x,.8))
+        ones=m(x,attention_context=c,attention_mode='ones')
+        torch.testing.assert_close(ones['illumination_t'],ones['illumination_low']+ones['lambda_map'])
+        torch.testing.assert_close(ones['spatial_strength'],learned['spatial_strength'])
+        loss=attention_target_loss(learned,torch.rand_like(x))
+        self.assertTrue(torch.isfinite(loss))
+        import workflow as w
+        self.assertIn('attention_target',w.WEIGHTS['RGB'])
     def test_signed_spatial_endpoints(self):
         from model import LambdaMap
         class Constant(torch.nn.Module):

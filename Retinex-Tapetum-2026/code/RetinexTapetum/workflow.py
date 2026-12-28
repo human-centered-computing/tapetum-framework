@@ -4,12 +4,12 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 import torch
-from model import RetinexTapetum
+from model import RetinexTapetum,TapetumAttention
 from joint_losses import joint_objective,WEIGHTS
 import evaluate_metrics as ev
 
 HERE=Path(__file__).resolve().parent
-MODEL='RetinexTapetum-Signed-Spatial-SharedH'
+MODEL='RetinexTapetum'
 FULL=('psnr','ssim','lpips')
 BLIND=('niqe','brisque','pi','loe')
 NOISE=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise')
@@ -65,11 +65,13 @@ def batch(items,batch_size,crop,seed,epoch,device):
             def aug(z):
                 z=np.rot90(z[u:u+crop,v:v+crop],m//2)
                 return np.flipud(z) if m%2 else z
-            rows.append((aug(x),aug(y)))
-        yield [tensor(np.stack(z),device) for z in zip(*rows)]
+            context=TapetumAttention.global_features(tensor(x[None],'cpu'))
+            rows.append((aug(x),aug(y),context))
+        xy=[tensor(np.stack(z),device) for z in zip(*[(x,y) for x,y,_ in rows])]
+        yield xy[0],xy[1],torch.cat([c for _,_,c in rows]).to(device)
 def center(p,q,crop,device):
     x,y=pair_read(p,q);h,w=x.shape[:2];n=min(crop,h,w);i=(h-n)//2;j=(w-n)//2
-    return tensor(x[i:i+n,j:j+n][None],device),tensor(y[i:i+n,j:j+n][None],device)
+    return tensor(x[i:i+n,j:j+n][None],device),tensor(y[i:i+n,j:j+n][None],device),TapetumAttention.global_features(tensor(x[None],'cpu')).to(device)
 
 def export_pngs(folder,out,x,y,intermediate):
     folder.mkdir(parents=True,exist_ok=True)
@@ -118,7 +120,7 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
     n=max(1,round(len(ids)*.1));tr,va=ids[n:],ids[:n]
     if not tr:raise ValueError('Need at least two Train pairs')
     protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
-          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*where(H<0,H*L,H*(1-L)); H is one spatial channel",weights=WEIGHTS,sources=sources(),
+          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*where(H<0,H*L,H*(1-L)); H is one spatial channel; T global context calculated before crop",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset.name)
     if out.exists() and not overwrite:
         if (out/'complete.json').is_file():raise FileExistsError('Completed checkpoint preserved; choose overwrite')
@@ -141,17 +143,17 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
         model.load_state_dict(state['model']);opt.load_state_dict(state['optimizer']);first=state['epoch'];history=state['history'];best=state['best']
     for epoch in range(first,epochs):
         model.train();scores=[];groups={}
-        for x,y in batch(tr,batch_size,crop,seed,epoch,device):
-            opt.zero_grad(set_to_none=True);v=model(x,y);loss,terms=joint_objective(v,x,y);loss.backward()
+        for x,y,context in batch(tr,batch_size,crop,seed,epoch,device):
+            opt.zero_grad(set_to_none=True);v=model(x,y,attention_context=context);loss,terms=joint_objective(v,x,y);loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True);opt.step()
             scores.append(float(loss.detach()))
             for k,z in terms.items():groups.setdefault(k,[]).append(z)
         model.eval();vals=[]
         with torch.no_grad():
             for k,p,q in va:
-                x,y=center(p,q,crop,device);v=model(x,y);loss,_=joint_objective(v,x,y);vals.append(float(loss))
+                x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context);loss,_=joint_objective(v,x,y);vals.append(float(loss))
             if png:
-                k,p,q=va[0];x,y=center(p,q,crop,device);v=model(x,y)
+                k,p,q=va[0];x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context)
                 target=stage/'TrainingVisuals'/f'epoch-{epoch+1:04d}'/k
                 names=export_pngs(target,v,x,y,True)
                 ev.montage(target/'Preview.png',[(n,target/(n+'.png')) for n in names])

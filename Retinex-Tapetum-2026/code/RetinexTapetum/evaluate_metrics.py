@@ -1,5 +1,4 @@
 """Shared evaluation of exported, aligned RGB images; no model-specific changes."""
-# START — Changed by Murat Delen
 # Title: Common evaluation protocol
 # Description: Apply identical metric conventions, alignment checks and provenance
 # to all independently produced model results; never infer performance from files.
@@ -185,4 +184,3 @@ def main():
     a=p.parse_args(); evaluate(json.loads(Path(a.manifest).read_text()),a.output,a.metrics,a.visual,a.device,a.performance)
 
 if __name__=="__main__": main()
-# END — Changed by Murat Delen

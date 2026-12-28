@@ -7,7 +7,7 @@ import project_standards as standards
 from output_paths import Routing
 ROOT=Path('/content/Retinex-Tapetum-2026')
 DRIVE=Path('/content/drive/MyDrive/Retinex-Tapetum-2026')
-MODEL='RetinexTapetum-Signed-Spatial-SharedH'
+MODEL='RetinexTapetum'
 FULL=('psnr','ssim','lpips')
 METRICS=FULL+('niqe','brisque','pi','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','performance','visual')
 def catalog_modes(catalog):

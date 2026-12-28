@@ -13,7 +13,7 @@ Independent successor, for controlled comparison with RetinexNet. All trainable 
 | Group | Terms and coefficients |
 |---|---|
 | Decomposition | Low/high reconstruction 1 each, mutual low/high 0.001 each, illumination smoothness low/high 0.1 each, reflectance consistency 0.01 |
-| RGB | Charbonnier 1, SSIM 0.35, chroma 0.12 |
+| RGB | Charbonnier 1, SSIM 0.35, chroma 0.12, direct T target 0.10 |
 | Spatial | Luminance Charbonnier 1, luminance SSIM 0.35, illumination smoothness 0.06 |
 | Refinement | Charbonnier 1, SSIM 0.35 |
 
@@ -22,7 +22,7 @@ One Adam optimizer, default LR 0.0001, gradient clipping 1.0. No adversarial dis
 [workflow.py](workflow.py) trains and evaluates independently, with protocol-checked checkpoints and matching 8-bit metric conventions. [colab_ui.py](colab_ui.py) uses the shared project routing and adjustable defaults; optional intermediate PNGs in training and testing are for observation only. Resume uses checkpoint state, not pictures. Result weights go to `models/RetinexTapetum/<dataset>/checkpoints`, results to `results/RetinexTapetum/<dataset>`; Test mode uses a dated configurable run folder. Synthetic CPU training and test checks pass; real GPU training and integration in the common comparison selector are not yet verified.
 
 
-Default shared feature width 64: 312,503 trainable parameters; width 32: 234,043, width 128: 614,575. Decomposition width is fixed at 64, with three-channel RGB input and outputs.
+Default shared feature width 64: 228,031 trainable parameters; width 32: 223,099, width 128: 244,807. Decomposition width is fixed at 64, with three-channel RGB input and outputs.
 
 ## Portable model folder (without Colab UI or project siblings)
 
@@ -54,10 +54,10 @@ project panel remains optional and is not invoked by this entry point.
 
 ### Source and reproducibility
 
-- Core model, workflow and loss defaults are the exact verified revision
+- Historical baseline before the current global-attention update was revision
   [5c4c86d](https://github.com/human-centered-computing/tapetum-framework/tree/5c4c86db5533889de90a601a2d6f08d605462b64/Retinex-Tapetum-2026/code/RetinexTapetum).
   The earlier local copy had widths 32/128; only those verified default
-  differences were synchronized to 64, preserving the Colab revision's bytes.
+  differences were synchronized to 64, before the global-attention change.
 - The decomposition topology was adapted from the RetinexNet-3C experimental
   model; the PyTorch implementation is directly present in `model.py`.
   No runtime patching or reference model import is used. The original
@@ -67,7 +67,7 @@ project panel remains optional and is not invoked by this entry point.
 - `evaluate_metrics.py` is the byte-identical common evaluator from
   [c7cdef4](https://github.com/human-centered-computing/tapetum-framework/blob/c7cdef4a1ab0e470a675980b31d868dcb7a24aa6/Retinex-Tapetum-2026/source/Model-Evaluation/evaluate.py);
   SHA-256 `9b96a4c00db7519d968179529e7427c34b3f90a9d250e0ddd5920d54b628c023`.
-- This packaging adds only `standalone.py`, dependency lists and documents
+- The earlier portable packaging added only `standalone.py`, dependency lists and documents
   outside the verified training-source hashes. Checkpoint protocol checks
   remain unchanged. A checkpoint from a different historical source revision
   is rejected instead of silently modifying its recorded provenance.
@@ -76,3 +76,7 @@ This standalone folder includes the repository’s original AGPL-3.0 license in 
 
 
 The spatial strength H has one channel per pixel; its positive or negative value is broadcast over the RGB illumination budget before applying RGB attention T.
+
+## Global RGB attention update (2026-12-28)
+
+The current TapetumAttention uses 25→32→32→3 channels, 3×3, 3×3 and 1×1 convolutions, LeakyReLU(0.1), sigmoid, and 16,579 trainable parameters. Full low-image context is computed before crop; inference derives it from the input. RGB loss adds 0.10 MSE(T, T*), where T* is the detached clipped feasible target. H/G and the product L+Λ×T are preserved. The 15-image exploratory pilot used frozen R/L/H/refinement; this integrated joint training is not the same experiment and has no full-training result yet. The architecture ID is new; historical checkpoint protocols are rejected.

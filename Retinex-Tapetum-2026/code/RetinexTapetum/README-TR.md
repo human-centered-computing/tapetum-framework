@@ -26,6 +26,7 @@ Tek toplam kayıp = Decomposition + RGB + Spatial + Refinement. Her grubun aşa�
 | RGB | Charbonnier | 1 | Tapetum temel görüntüsünün piksel farkı |
 | RGB | SSIM | .35 | Temel görüntünün yapısal benzerliği |
 | RGB | Chroma | .12 | Renk oranlarını korur |
+| RGB | Dikkat hedefi MSE | .10 | Yalnız eğitimde fiziksel erişilebilir T hedefi |
 | Spatial | Luminance Charbonnier | 1 | Temel görüntünün parlaklık farkı |
 | Spatial | Luminance SSIM | .35 | Parlaklık yapısını korur |
 | Spatial | Illumination smoothness | .06 | Aydınlatma haritasının kenar duyarlı düzgünlüğü |
@@ -43,7 +44,7 @@ Adam, tek optimizer, varsayılan LR 0.0001, gradyan normu sınırı 1.0. Ortak b
 - [evaluate_metrics.py](evaluate_metrics.py) diğer modellerle aynı doğrulanmış 8-bit RGB değerlendirme motorudur. Karşılaştırmanın ana hedefi RetinexNet; yeni modelin gerçek GPU eğitimi ve ortak karşılaştırma paneline eklenmesi henüz doğrulanmadı.
 
 
-Varsayılan ortak özellik genişliği 64: 312.503 eğitilebilir parametre; 32 için 234.043, 128 için 614.575. Ayrıştırma genişliği sabit 64, RGB giriş/çıkışları üç kanaldır.
+Varsayılan ortak özellik genişliği 64: 228.031 eğitilebilir parametre; 32 için 223.099, 128 için 244.807. Ayrıştırma genişliği sabit 64, RGB giriş/çıkışları üç kanaldır.
 
 ## Bağımsız model klasörü (Colab paneli ve proje üst klasörü olmadan)
 
@@ -78,7 +79,7 @@ protokolü gerektirir. Colab proje arayüzü isteğe bağlıdır ve bu komutla
   [5c4c86d](https://github.com/human-centered-computing/tapetum-framework/tree/5c4c86db5533889de90a601a2d6f08d605462b64/Retinex-Tapetum-2026/code/RetinexTapetum)
   revizyonundaki dosyalardır. Önceki yerel kopyadaki 32/128 varsayılan
   genişlik farkları, yalnız bu doğrulanmış değişiklikler eşleştirilerek 64
-  ile güncellendi. Colab revizyonunun çekirdek dosya baytları korunur.
+  ile güncellendi. Bu tarihsel sürümün üzerine global Attention güncellemesi uygulanmıştır.
 - Ayrıştırma topolojisi RetinexNet-3C deneyinden uyarlanmıştır; PyTorch
   modelinin tüm katmanları `model.py` içinde doğrudan tanımlıdır.
   Çalışma anında model yaması veya başka model import'u yoktur. Özgün
@@ -97,3 +98,7 @@ Bağımsız klasörde, depo kökündeki özgün AGPL-3.0 lisansı [LICENSE](LICE
 
 
 Uzamsal H haritası piksel başına tek kanallıdır; pozitif veya negatif değer RGB aydınlatma bütçesine yayılır ve RGB dikkat T ile çarpılır.
+
+## 28 Aralık 2026 — Global RGB Attention
+
+25→32→32→3, 3×3 / 3×3 / 1×1 evrişim, Leaky ReLU(0.1), sigmoid; 16.579 dikkat parametresi. Tam düşük ışık görüntüsünün 9 genel bağlamı kırpmadan önce hesaplanır; çıkarımda yalnız giriş görüntüsü kullanılır. RGB kaybına 0.10 MSE(T,T*) eklendi; T* hedefi gradyandan ayrılır. L+Λ×T ve tek kanallı H/G korunur. Geceki pilot donmuş ayrıştırma/H/refinement ile çalışmıştı; bu ortak tam eğitim ayrı doğrulama gerektirir. Yeni mimari kimliği eski checkpoint protokolüyle uyuşmaz; geçmiş ağırlıklar korunur.

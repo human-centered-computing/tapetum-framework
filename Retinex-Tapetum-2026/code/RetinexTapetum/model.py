@@ -4,6 +4,7 @@ RetinexTapetum.
 Joint RGB-decomposition, Tapetum amplification and Wiener-guided refinement.
 """
 
+import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -84,48 +85,36 @@ class DecomNet(nn.Module):
 
 
 class TapetumAttention(nn.Module):
-    """
-    Predict where the tapetum amplification should be active.
-
-    Input channels:
-        low RGB + RGB L + dark prior = 7 channels.
-
-    Output:
-        3-channel attention map T in [0, 1]. Larger values mean the model wants
-        more photon-reuse-inspired illumination amplification in that region.
-    """
-
-    def __init__(self, in_ch=7, base=32):
+    """Local RGB attention with full low-image context; 25 -> 32 -> 32 -> 3."""
+    def __init__(self):
         super().__init__()
-        self.enc = nn.Sequential(
-            DepthwiseSeparableConv(in_ch, base),
-            ResidualBlock(base),
-            ChannelGate(base),
+        self.net = nn.Sequential(
+            nn.Conv2d(25, 32, kernel_size=3, padding=1),
+            nn.LeakyReLU(0.1),
+            nn.Conv2d(32, 32, kernel_size=3, padding=1),
+            nn.LeakyReLU(0.1),
+            nn.Conv2d(32, 3, kernel_size=1),
         )
-        self.down = nn.Sequential(
-            nn.AvgPool2d(2),
-            DepthwiseSeparableConv(base, base * 2),
-            ResidualBlock(base * 2),
-        )
-        self.context = nn.Sequential(
-            nn.Conv2d(base * 2, base * 2, 3, 1, 2, dilation=2, groups=base * 2),
-            nn.Conv2d(base * 2, base * 2, 1),
-            nn.ReLU(inplace=True),
-            ChannelGate(base * 2),
-        )
-        self.up = nn.Conv2d(base * 2, base, 1)
-        self.fuse = nn.Sequential(
-            DepthwiseSeparableConv(base * 2, base),
-            nn.Conv2d(base, 3, 1),
-        )
+        nn.init.zeros_(self.net[-1].weight)
+        nn.init.constant_(self.net[-1].bias, math.log(4.0))
 
-    def forward(self, x):
-        e = self.enc(x)
-        c = self.context(self.down(e))
-        c = F.interpolate(c, size=e.shape[-2:], mode="bilinear", align_corners=False)
-        c = self.up(c)
-        raw = self.fuse(torch.cat([e, c], dim=1))
-        return torch.sigmoid(raw)
+    @staticmethod
+    def global_features(x):
+        flat = x.flatten(2)
+        mean = flat.mean(dim=-1)
+        std = flat.std(dim=-1, unbiased=False)
+        intensity = flat.mean(dim=1)
+        quantiles = torch.quantile(intensity, x.new_tensor([0.1, 0.5, 0.9]), dim=1).T
+        return torch.cat([mean, std, quantiles], dim=1).view(x.shape[0], 9, 1, 1)
+
+    def forward(self, x, L, R, D, context=None):
+        if context is None:
+            context = self.global_features(x)
+        chroma = x / (x.mean(dim=1, keepdim=True) + 0.025)
+        local = F.avg_pool2d(x, 7, stride=1, padding=3, count_include_pad=False)
+        context = context.expand(-1, -1, x.shape[-2], x.shape[-1])
+        features = torch.cat([x, L, R, D, chroma, local, context], dim=1)
+        return torch.sigmoid(self.net(features))
 
 
 class LambdaMap(nn.Module):
@@ -213,12 +202,12 @@ class RetinexTapetum(nn.Module):
         5. Reconstruct base image R_low * L_t and refine it with a small residual.
     """
 
-    ARCHITECTURE = "joint-3c-rgb-wiener-signed-spatial-shared-h"
+    ARCHITECTURE = "joint-3c-rgb-wiener-signed-spatial-shared-h-global-attention-v1"
 
     def __init__(self, base=64):
         super().__init__()
         self.decom_net = DecomNet(in_ch=3, base=64)
-        self.tapetum_net = TapetumAttention(in_ch=7, base=base)
+        self.tapetum_net = TapetumAttention()
         self.lambda_map_net = LambdaMap(
             in_ch=4,
             base=max(base // 2, 12),
@@ -228,7 +217,7 @@ class RetinexTapetum(nn.Module):
             base=max(base // 2, 16),
         )
 
-    def forward(self, low, high=None):
+    def forward(self, low, high=None, attention_context=None, attention_mode="learned"):
         """Run enhancement; when high is provided, also return training-only terms."""
         # Retinex decomposition separates scene content from illumination.
         R_low, L_low = self.decom_net(low)
@@ -238,8 +227,13 @@ class RetinexTapetum(nn.Module):
         dark_prior = torch.clamp(1.0 - rgb_to_luminance(L_low), 0.0, 1.0)
 
         # Attention says where to amplify; lambda_map says how strongly.
-        attention_input = torch.cat([low, L_low, dark_prior], dim=1)
-        T = self.tapetum_net(attention_input)
+        T = self.tapetum_net(low, L_low, R_low, dark_prior, attention_context)
+        if attention_mode == "ones":
+            T = torch.ones_like(T)
+        elif attention_mode == "pixel_mean":
+            T = T.mean(dim=1, keepdim=True).expand_as(T)
+        elif attention_mode != "learned":
+            raise ValueError("Unknown attention mode")
         lambda_map, H, D = self.lambda_map_net(L_low, dark_prior, return_maps=True)
 
         # Tapetum illumination update: active, spatially adaptive light reuse.
