@@ -44,9 +44,7 @@ def as_array(x):
 def checkpoint_identity(folder,train_fp):
     done=json.loads((folder/'complete.json').read_text())
     proto=done['protocol']
-    fit=proto['train'];val=proto.get('validation',{})
-    if set(fit)&set(val):raise ValueError('Overlapping frozen Train/validation identities')
-    if proto['channels']!=3 or (fit!=train_fp and {**fit,**val}!=train_fp) or proto['workflow_sha256']!=full.sha(FULL) or proto['upstream']!=full.UPSTREAM_REV:
+    if proto['channels']!=3 or proto['train']!=train_fp or proto['workflow_sha256']!=full.sha(FULL) or proto['upstream']!=full.UPSTREAM_REV:
         raise ValueError('Frozen full 3C checkpoint or Train provenance mismatch')
     files={}
     for phase in ('Decom','Relight'):
@@ -73,7 +71,7 @@ class Frozen:
 
 def partitions(items,seed,ratio):
     if len(items)<2 or not 0<ratio<.5:raise ValueError('Invalid validation split')
-    items=list(items);random.Random(42).shuffle(items);n=max(1,min(len(items)-1,round(len(items)*ratio)))
+    items=list(items);random.Random(seed).shuffle(items);n=max(1,min(len(items)-1,round(len(items)*ratio)))
     return items[n:],items[:n]
 
 def make_inputs(x,frozen,a,mode):
@@ -100,7 +98,7 @@ def make_inputs(x,frozen,a,mode):
     return as_tensor(aux,a.device),as_tensor(base,a.device),as_tensor(signal,a.device),r,l,base,g
 
 def cfg(a,identity,tr,va):
-    return dict(frozen=identity,train=full.fingerprint(tr),validation=full.fingerprint(va),seed=a.seed,
+    return dict(frozen=identity,train=full.fingerprint(tr),validation={},data_split='official_train_test',checkpoint_selection='terminal_epoch',seed=a.seed,
        crop=a.crop,batch=a.batch,epochs=a.epochs,lr=a.lr,width=a.width,pool=a.pool,window=a.window,
        strength=a.strength,loss={'target':'paired normal RGB','charbonnier':a.w_char,'ssim':a.w_ssim,'loss_sha':full.sha(LOSS_DIR/'losses.py')},source_sha=full.sha(Path(__file__)),
        guide_sha=full.sha(Path(__file__).with_name('wiener_residual.py')),input_channels=22 if getattr(a,'inputs',None) is not None else 7,selected_inputs=sorted(a.inputs) if getattr(a,'inputs',None) is not None else ['low','structure'])
@@ -131,28 +129,21 @@ def train(a,mode,frozen,protocol,tr,va):
             opt.zero_grad(set_to_none=True);loss.backward();opt.step();total+=loss.item();steps+=1
             if j%20==0:print(f'{mode} epoch {ep+1}/{a.epochs} batch {j}',flush=True)
         if not steps:raise ValueError('Train split smaller than batch')
-        model.eval();val=0.
-        with torch.no_grad():
-            for _,p,q in va:
-                x,y=full.pair_read(p,q);h,w=x.shape[:2];n=min(a.crop,h,w);i=(h-n)//2;j=(w-n)//2
-                x=x[None,i:i+n,j:j+n];y=y[None,i:i+n,j:j+n]
-                low,base,hf,*_=make_inputs(x,frozen,a,mode);result,_=model(low,base,hf)
-                val+=objective(result,as_tensor(y,a.device),a).item()
-        val/=len(va)
-        history.append(dict(epoch=ep+1,training_loss=total/steps,validation_loss=val,seconds=time.perf_counter()-start))
+        model.eval()
+        val=total/steps
+        history.append(dict(epoch=ep+1,training_loss=val,seconds=time.perf_counter()-start))
         atomic_json(folder/'history.json',history)
-        improved=val<best
-        if improved:best=val
+        improved=True;best=val
         state={'mode':mode,'protocol':protocol,'model':model.state_dict(),'epoch':ep+1,'optimizer':opt.state_dict(),'history':history,'best':best}
         if improved:
             tmp=folder/'best.partial';torch.save(state,tmp);tmp.replace(folder/'best.pt')
         tmp=folder/'last.partial';torch.save(state,tmp);tmp.replace(folder/'last.pt')
-        print(f'{mode} epoch {ep+1}/{a.epochs} loss={total/steps:.6f} val={val:.6f}',flush=True)
+        print(f'{mode} epoch {ep+1}/{a.epochs} loss={total/steps:.6f} terminal checkpoint',flush=True)
         preview_root=os.environ.get('RETINEX_TRAIN_VISUAL_ROOT','')
         if preview_root:
             try:
                 with torch.no_grad():
-                    key,p,q=va[0];x,y=full.pair_read(p,q);h,w=x.shape[:2];n=min(a.crop,h,w);i=(h-n)//2;j=(w-n)//2;x=x[None,i:i+n,j:j+n];y=y[None,i:i+n,j:j+n]
+                    key,p,q=tr[0];x,y=full.pair_read(p,q);h,w=x.shape[:2];n=min(a.crop,h,w);i=(h-n)//2;j=(w-n)//2;x=x[None,i:i+n,j:j+n];y=y[None,i:i+n,j:j+n]
                     low,base,hf,r,l,b,g=make_inputs(x,frozen,a,mode);enh,delta=model(low,base,hf)
                     dest=Path(preview_root)/'Refinement'/f'epoch-{ep+1:04d}'/key;dest.mkdir(parents=True,exist_ok=True)
                     for name,v in {'Input':x[0],'Normal':y[0],'Reflectance':r[0],'Illumination':l[0],'Base':b[0],'Enhanced':as_array(enh)[0],'Residual':as_array(delta)[0]}.items():save_map(dest,name,v,name=='Residual')
@@ -276,7 +267,7 @@ def main():
     p.add_argument('--smoke',action='store_true')
     for x in ('train','test','compare'):p.add_argument('--'+x,action='store_true')
     for x,d in [('epochs',120),('batch',16),('crop',48),('width',32),('pool',15),('window',3),('seed',42)]:p.add_argument('--'+x,type=int,default=d)
-    p.add_argument('--strength',type=float,default=1.);p.add_argument('--lr',type=float,default=.001);p.add_argument('--val-ratio',type=float,default=.1)
+    p.add_argument('--strength',type=float,default=1.);p.add_argument('--lr',type=float,default=.001);p.add_argument('--val-ratio',type=float,default=0.0)
     p.add_argument('--w-char',type=float,default=1.0);p.add_argument('--w-ssim',type=float,default=.35)
     p.add_argument('--device',default='cuda');p.add_argument('--metrics',choices=['psnr','ssim','lpips','noise','performance','visual'],nargs='*',default=['psnr','ssim','lpips','noise'])
     a=p.parse_args()
@@ -286,8 +277,8 @@ def main():
     tr=full.pairs(a.dataset,'Train');te=full.pairs(a.dataset,'Test');print(f'Paired dataset: train={len(tr)}, test={len(te)}; verifying source hashes',flush=True);train_fp=full.fingerprint(tr);test_fp=full.fingerprint(te)
     print('Dataset identity verified; restoring frozen 3C',flush=True)
     if {tuple(v) for v in train_fp.values()}&{tuple(v) for v in test_fp.values()}:raise ValueError('Train/Test overlap')
-    identity=checkpoint_identity(a.frozen_model,train_fp);tr,va=partitions(tr,a.seed,a.val_ratio)
-    if identity['protocol'].get('validation') and (identity['protocol']['train']!=full.fingerprint(tr) or identity['protocol']['validation']!=full.fingerprint(va)):raise ValueError('Frozen Base split differs from refinement split')
+    identity=checkpoint_identity(a.frozen_model,train_fp);va=[]
+    print(f'Official split: {len(tr)} Train pairs; 0 held out for validation',flush=True)
     protocol=cfg(a,identity,tr,va)
     frozen=Frozen(identity,a.upstream_cache,a.seed)
     try:
