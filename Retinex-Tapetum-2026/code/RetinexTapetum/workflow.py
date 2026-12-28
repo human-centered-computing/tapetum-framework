@@ -6,6 +6,7 @@ from PIL import Image
 import torch
 from model import RetinexTapetum,TapetumAttention
 from joint_losses import joint_objective,WEIGHTS,LOSS_PROTOCOL
+from losses import charbonnier_loss,ssim_loss
 import evaluate_metrics as ev
 from inference_controls import switches,subset_name,ablation_result_path,infer,bypass_notes,MAP_NAMES
 
@@ -49,9 +50,16 @@ HF26_SOURCE={'model.py':'5cec59852a5e8f3499b26dfdab2e6dd52dafd4c1f2f54dc645776e6
  'config.py':'d34010da6628b7ca63e438cb0dbae9736770e2f72b71cf41e52055fe3adde79d',
  'workflow.py':'27570d1118eef41888ac44f7edb4475890670eadac6ce53859b15fe186361683',
  'evaluate_metrics.py':'63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae'}
+V7_SOURCE={'model.py':'a780c744dea3296b4fa4b22e4b1774075d859fe1c73a0cff89135e16b0c9822b',
+ 'joint_losses.py':'c62129e5aad4b7556ab19f04976eecce32580957950688576fb591e50df77903',
+ 'losses.py':'50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6',
+ 'config.py':'d34010da6628b7ca63e438cb0dbae9736770e2f72b71cf41e52055fe3adde79d',
+ 'workflow.py':'03241738d6bdc40ad1b2377412e18ee71bd499f52d7494476ae2d313e358d184',
+ 'evaluate_metrics.py':'63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae'}
+STAGED_LOSS_PROTOCOL=LOSS_PROTOCOL+'-staged-v1'
 def checkpoint_attention_hf(proto):
     """Return True for historical HF26; False for exact current and historical 25-channel sources."""
-    if proto['architecture']==RetinexTapetum.ARCHITECTURE and proto.get('loss_protocol')==LOSS_PROTOCOL and proto['sources']==sources():
+    if proto['architecture']==RetinexTapetum.ARCHITECTURE and ((proto.get('loss_protocol') in (LOSS_PROTOCOL,STAGED_LOSS_PROTOCOL) and proto['sources']==sources()) or (proto.get('loss_protocol')==LOSS_PROTOCOL and proto['sources']==V7_SOURCE)):
         return False
     if proto['architecture']==RetinexTapetum.HF26_ARCHITECTURE and proto.get('loss_protocol')=='joint-rgb-tapetum-structure-chroma1-v2' and proto['sources']==HF26_SOURCE:
         return True
@@ -158,7 +166,8 @@ def promote(stage,dest,backup):
 
 def sources():return {n:sha(HERE/n) for n in SOURCE_FILES}
 def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
-          resume=True,overwrite=False,backup=True,png=False,device='cuda'):
+          resume=True,overwrite=False,backup=True,png=False,device='cuda',refinement_epochs=0):
+    if refinement_epochs<0:raise ValueError('Invalid Refinement epochs')
     if min(epochs,batch_size,base)<1 or crop<16 or not 0<lr:raise ValueError('Invalid settings')
     if device=='cuda' and not torch.cuda.is_available():raise RuntimeError('GPU required')
     items=pairs(dataset,'Train');ids=list(items);random.Random(seed).shuffle(ids)
@@ -167,6 +176,10 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
     protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
           batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T 25->64->64->3; global context calculated before crop; signed Wiener HF only in Refinement; Tapetum edge-aware noise weight 0.05; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset.name)
+    staged=refinement_epochs>0
+    if staged:
+        protocol.update(loss_protocol=STAGED_LOSS_PROTOCOL,training_mode='staged',refinement_epochs=refinement_epochs,
+            optimizer='Adam independently per stage; phase 1 best frozen; phase 2 refiner only')
     if out.exists() and not overwrite:
         if (out/'complete.json').is_file():raise FileExistsError('Completed checkpoint preserved; choose overwrite')
         if not resume:raise FileExistsError('Existing checkpoint preserved; choose resume or overwrite')
@@ -180,35 +193,64 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
             shutil.copytree(out,stage)
     stage.mkdir(exist_ok=True);atomic_json(stage/'protocol.json',protocol)
     torch.manual_seed(seed)
-    model=RetinexTapetum(base=base).to(device);opt=torch.optim.Adam(model.parameters(),lr=lr)
-    first=0;best=float('inf');history=[]
+    model=RetinexTapetum(base=base).to(device)
+    def configure(phase):
+        for name,net in [('DecomNet',model.decom_net),('T',model.tapetum_net),('H',model.lambda_map_net),('Refinement',model.refine_net)]:
+            active=phase=='joint' or (phase=='base' and name!='Refinement') or (phase=='refinement' and name=='Refinement')
+            net.requires_grad_(active)
+        return torch.optim.Adam([p for p in model.parameters() if p.requires_grad],lr=lr)
+    def forward_loss(x,y,context,phase):
+        if phase=='refinement':
+            with torch.no_grad():
+                v=model(x,attention_context=context,refinement_enabled=False)
+                features=torch.cat([x,v['base_enhanced'],v['tapetum_attention'],v['lambda_map'].expand_as(v['tapetum_attention']),v['frequency_high']],1)
+            residual=model.refine_net(features)
+            final=v['base_enhanced']+residual
+            loss=WEIGHTS['Refinement']['charbonnier']*charbonnier_loss(final,y)+WEIGHTS['Refinement']['ssim']*ssim_loss(final,y)
+            return loss,{'Refinement':float(loss.detach())}
+        v=model(x,y,attention_context=context,refinement_enabled=phase!='base')
+        return joint_objective(v,x,y,model.tapetum_net,model.lambda_map_net,context,include_refinement=phase!='base')
+    first=0;best=float('inf');history=[];phase='base' if staged else 'joint';opt=configure(phase)
     if (stage/'last.pt').is_file():
         state=torch.load(stage/'last.pt',map_location=device,weights_only=True)
         if state['protocol']!=protocol:raise ValueError('Resume protocol mismatch')
-        model.load_state_dict(state['model']);opt.load_state_dict(state['optimizer']);first=state['epoch'];history=state['history'];best=state['best']
-    for epoch in range(first,epochs):
-        model.train();scores=[];groups={}
+        model.load_state_dict(state['model']);first=state['epoch'];history=state['history'];best=state['best']
+        phase=state.get('phase',phase);opt=configure(phase);opt.load_state_dict(state['optimizer'])
+    total=epochs+refinement_epochs
+    for epoch in range(first,total):
+        if staged and epoch>=epochs and phase=='base':
+            frozen=torch.load(stage/'base-best.pt',map_location=device,weights_only=True)
+            model.load_state_dict(frozen['model']);phase='refinement';best=float('inf');opt=configure(phase)
+            print('Aşama 2/2: En iyi Base checkpoint yüklendi; DecomNet, T ve H donduruldu. Yalnız Refinement öğreniyor.',flush=True)
+        model.train()
+        if phase=='refinement':
+            for net in (model.decom_net,model.tapetum_net,model.lambda_map_net):net.eval()
+        scores=[];groups={}
         for x,y,context in batch(tr,batch_size,crop,seed,epoch,device):
-            opt.zero_grad(set_to_none=True);v=model(x,y,attention_context=context);loss,terms=joint_objective(v,x,y,model.tapetum_net,model.lambda_map_net,context);loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True);opt.step()
+            opt.zero_grad(set_to_none=True);loss,terms=forward_loss(x,y,context,phase);loss.backward()
+            torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad],1.,error_if_nonfinite=True);opt.step()
             scores.append(float(loss.detach()))
             for k,z in terms.items():groups.setdefault(k,[]).append(z)
         model.eval();vals=[]
         with torch.no_grad():
             for k,p,q in va:
-                x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context);loss,_=joint_objective(v,x,y,model.tapetum_net,model.lambda_map_net,context);vals.append(float(loss))
-        val=statistics.mean(vals);history.append(dict(epoch=epoch+1,train=statistics.mean(scores),validation=val,
-                                                  losses={k:statistics.mean(v) for k,v in groups.items()}))
+                x,y,context=center(p,q,crop,device);loss,_=forward_loss(x,y,context,phase);vals.append(float(loss))
+        val=statistics.mean(vals);record=dict(epoch=epoch+1,train=statistics.mean(scores),validation=val,losses={k:statistics.mean(v) for k,v in groups.items()})
+        if staged:record.update(phase=phase,phase_epoch=epoch+1 if phase=='base' else epoch+1-epochs)
+        history.append(record)
         improved=val<best;best=min(best,val)
-        state=dict(protocol=protocol,epoch=epoch+1,model=model.state_dict(),optimizer=opt.state_dict(),history=history,best=best)
-        if improved:atomic_pt(stage/'best.pt',state)
+        state=dict(protocol=protocol,epoch=epoch+1,phase=phase,model=model.state_dict(),optimizer=opt.state_dict(),history=history,best=best)
+        if improved:atomic_pt(stage/('base-best.pt' if phase=='base' else 'best.pt'),state)
         atomic_pt(stage/'last.pt',state)
-        print(f'Epoch {epoch+1}/{epochs} | loss {history[-1]["train"]:.6f} | val {val:.6f}',flush=True)
+        if staged:
+            phase_n=epochs if phase=='base' else refinement_epochs
+            print(f'{phase} | Epoch {record["phase_epoch"]}/{phase_n} | loss {record["train"]:.6f} | val {val:.6f}',flush=True)
+        else:print(f'Epoch {epoch+1}/{epochs} | loss {record["train"]:.6f} | val {val:.6f}',flush=True)
         # A visualization is optional; never let it prevent saving an epoch.
         if png:
             try:
                 with torch.no_grad():
-                    k,p,q=va[0];x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context)
+                    k,p,q=va[0];x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context,refinement_enabled=phase!='base')
                     target=stage/'TrainingVisuals'/f'epoch-{epoch+1:04d}'/k
                     names=export_pngs(target,v,x,y,True)
                     ev.montage(target/'Preview.png',[(n,target/(n+'.png')) for n in names])
@@ -222,7 +264,9 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
             except Exception as exc:
                 print('Eğitim görseli atlandı; checkpoint kaydedildi:',exc,flush=True)
     atomic_json(stage/'Hyperparameters.json',protocol);atomic_json(stage/'history.json',history)
-    atomic_json(stage/'complete.json',dict(protocol=protocol,best_sha=sha(stage/'best.pt'),history=history))
+    receipt=dict(protocol=protocol,best_sha=sha(stage/'best.pt'),history=history)
+    if staged:receipt['base_best_sha']=sha(stage/'base-best.pt')
+    atomic_json(stage/'complete.json',receipt)
     promote(stage,out,backup);print('Eğitim tamamlandı:',out,flush=True)
 
 def flat_mask(x):
@@ -306,7 +350,7 @@ def main(argv=None):
     t=sub.add_parser('train'); t.add_argument('--dataset',type=Path,required=True);t.add_argument('--output',type=Path,required=True)
     for name,default in [('epochs',100),('batch_size',16),('crop',96),('seed',42),('base',64),('lr',.0001)]:
         t.add_argument('--'+name.replace('_','-'),type=type(default),default=default,dest=name)
-    t.add_argument('--resume',action='store_true');t.add_argument('--overwrite',action='store_true');t.add_argument('--backup',action='store_true')
+    t.add_argument('--refinement-epochs',type=int,default=0);t.add_argument('--resume',action='store_true');t.add_argument('--overwrite',action='store_true');t.add_argument('--backup',action='store_true')
     t.add_argument('--png',action='store_true');t.add_argument('--device',default='cuda')
     q=sub.add_parser('test')
     for name in ('dataset','weights','output'):q.add_argument('--'+name,type=Path,required=True)

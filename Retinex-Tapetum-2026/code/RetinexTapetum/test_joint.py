@@ -366,6 +366,41 @@ class Joint(unittest.TestCase):
         self.assertEqual(len(paths),16)
         self.assertIn(Path('/tmp/results/LOL-v1'),paths)
 
+    def test_staged_training_frozen_base_and_metrics(self):
+        import json
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp);d=p/'dataset';weights=p/'staged'/'checkpoints'
+            for split,n in [('Train',5),('Test',2)]:
+                for typ in ('Low','Normal'):(d/split/typ).mkdir(parents=True)
+                for k in range(n):
+                    x=np.random.default_rng(k).integers(10,100,(24,24,3),dtype=np.uint8)
+                    Image.fromarray(x).save(d/split/'Low'/f'{k}.png')
+                    Image.fromarray((x.astype(float)*2).clip(0,255).astype(np.uint8)).save(d/split/'Normal'/f'{k}.png')
+            w.train(d,weights,epochs=2,refinement_epochs=2,batch_size=2,crop=16,base=8,device='cpu')
+            b=torch.load(weights/'base-best.pt',map_location='cpu',weights_only=True)
+            f=torch.load(weights/'best.pt',map_location='cpu',weights_only=True)
+            last=torch.load(weights/'last.pt',map_location='cpu',weights_only=True)
+            self.assertEqual(b['phase'],'base');self.assertEqual(f['phase'],'refinement')
+            self.assertEqual([i['phase'] for i in last['history']],['base','base','refinement','refinement'])
+            self.assertEqual(set(last['history'][-1]['losses']),{'Refinement'})
+            self.assertNotIn('Refinement',last['history'][0]['losses'])
+            for key,v in b['model'].items():
+                if not key.startswith('refine_net.'):
+                    torch.testing.assert_close(f['model'][key],v,atol=0,rtol=0)
+                    torch.testing.assert_close(last['model'][key],v,atol=0,rtol=0)
+            self.assertTrue(any(not torch.equal(f['model'][k],b['model'][k]) for k in b['model'] if k.startswith('refine_net.')))
+            m=RetinexTapetum(base=8);m.load_state_dict(f['model'])
+            inp=torch.rand(1,3,24,24)
+            with patch.object(m.refine_net,'forward',side_effect=AssertionError('Refiner must not execute')):
+                o=m(inp,refinement_enabled=False)
+            torch.testing.assert_close(o['base_enhanced'],o['enhanced'],atol=0,rtol=0)
+            w.test(d,weights,p/'results',True,['psnr','ssim'],png=False,device='cpu')
+            w.test(d,weights,p/'results',True,['psnr','ssim'],png=False,device='cpu',refinement=False)
+            self.assertTrue((p/'results'/'summary.csv').exists())
+            self.assertTrue((p/'results-Ablation-T1-H1-R0-W1'/'summary.csv').exists())
+            self.assertFalse(w.checkpoint_attention_hf(dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=w.LOSS_PROTOCOL,sources=w.V7_SOURCE)))
+
     def test_train_test_png(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);d=p/'dataset'

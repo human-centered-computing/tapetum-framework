@@ -244,7 +244,7 @@ class RetinexTapetum(nn.Module):
             base=max(base // 2, 16),
         )
 
-    def forward(self, low, high=None, attention_context=None, attention_mode="learned"):
+    def forward(self, low, high=None, attention_context=None, attention_mode="learned", refinement_enabled=True):
         """Run enhancement; when high is provided, also return training-only terms."""
         # Retinex decomposition separates scene content from illumination.
         R_low, L_low = self.decom_net(low)
@@ -271,7 +271,7 @@ class RetinexTapetum(nn.Module):
 
         # Final residual correction restores small color/detail errors.
         refine_input = torch.cat([low, base_enh, T, lambda_map.expand_as(T), y_high], dim=1)
-        residual = self.refine_net(refine_input)
+        residual = self.refine_net(refine_input) if refinement_enabled else torch.zeros_like(base_enh)
         enhanced = torch.clamp(base_enh + residual, 0.0, 1.0)
 
         # Keep intermediate maps for visualization, debugging, and losses.

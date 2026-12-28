@@ -64,6 +64,8 @@ def show(catalog=None):
     checkpoint_refresh=W.Button(description='Yedek checkpointleri yenile',icon='refresh')
     m={k:W.Checkbox(description=k,value=True,indent=False) for k in METRICS};remember={k:True for k in FULL}
     route=Routing(W,MODEL,train,test,save,test_save,ROOT,DRIVE)
+    staged=W.Checkbox(description='İki aşamalı eğitim (önce Base, sonra Refinement)',value=False,layout=W.Layout(width='95%'))
+    refine_epochs=W.IntText(description='Refinement epoch',value=100,disabled=True)
     trb=W.Button(description='Eğitimi başlat',button_style='success');teb=W.Button(description='Testi başlat',button_style='info');tl=W.Output();el=W.Output()
     def refresh(_=None):
         if test.value not in modes:return
@@ -99,7 +101,7 @@ def show(catalog=None):
             from google.colab import drive
             drive.mount('/content/drive')
     def canonical_weights():
-        return (DRIVE if save.value else ROOT).joinpath('models',MODEL,*train.value.split(' / '),'checkpoints')
+        return (DRIVE if save.value else ROOT).joinpath('models',route.model,*train.value.split(' / '),'checkpoints')
     def refresh_checkpoints(_=None):
         old=checkpoint_picker.value
         names=archived_checkpoint_names(canonical_weights())
@@ -111,6 +113,11 @@ def show(catalog=None):
         except Exception as exc:
             with el:print('Yedek listesi yenilenemedi:',exc,flush=True)
     checkpoint_refresh.on_click(refresh_archives);refresh_checkpoints()
+    def training_mode_changed(c):
+        route.model=MODEL+'-Staged' if c['new'] else MODEL
+        refine_epochs.disabled=not c['new']
+        route.new();refresh_checkpoints()
+    staged.observe(training_mode_changed,names='value')
     def deps(selected):
         for pkg,mod,needed in [('scikit-image','skimage','ssim' in selected),('scipy','scipy',any(k.endswith('-noise') for k in selected)),('lpips','lpips','lpips' in selected),('pyiqa','pyiqa',bool(set(selected)&{'niqe','brisque','pi'}))]:
             if needed and importlib.util.find_spec(mod) is None:subprocess.run([sys.executable,'-m','pip','install',pkg],check=True)
@@ -127,7 +134,7 @@ def show(catalog=None):
                         except Exception as exc:print('Önizleme gösterilemedi; eğitim devam ediyor:',exc,flush=True)
                 else:print(line,end='',flush=True)
             if p.wait():raise RuntimeError('İşlem başarısız; önceki tamamlanmış kayıt korundu.')
-    def on_test(_=None):
+    def on_test(_=None,base_only=False):
         with el:
             clear_output(wait=True);trb.disabled=teb.disabled=True
             try:
@@ -139,6 +146,7 @@ def show(catalog=None):
                 archive=checkpoint_picker.value
                 test_weights=archived_checkpoint(canonical,archive) if archive else route.evaluation_weights(canonical)
                 nets=switches(**{k:v.value for k,v in net_checks.items()})
+                if base_only:nets=switches(refinement=False)
                 dest=archive_result_path(route.result_path(),archive)
                 actual_result=ablation_result_path(dest,nets)
                 print('Test ağları:',subset_name(nets),'| sonuç:',actual_result,flush=True)
@@ -168,17 +176,21 @@ def show(catalog=None):
                 drive_mount(save.value or (after.value and test_save.value))
                 args=['train','--dataset',str(folder(train.value)),'--output',str(route.weight_path())]
                 for k,w in nums.items():args+=['--'+k.replace('_','-'),str(w.value)]
+                if staged.value:
+                    if refine_epochs.value<1:raise ValueError('Refinement epoch pozitif olmalı.')
+                    args+=['--refinement-epochs',str(refine_epochs.value)]
                 for flag,val in [('resume',resume.value),('overwrite',overwrite.value),('backup',backup.value),('png',train_png.value)]:
                     if val:args.append('--'+flag)
                 run(args)
                 if after.value:
                     checkpoint_picker.value=''
                     on_test()
+                    if staged.value:on_test(base_only=True)
             except (Exception,KeyboardInterrupt) as e:print('Eğitim durdu:',e,flush=True)
             finally:trb.disabled=teb.disabled=False
     trb.on_click(on_train);teb.on_click(on_test)
     display(W.VBox([W.HTML('<h3>RetinexTapetum — Ortak Eğitim ve Test: L_t = L + Λ × T</h3>'),route.panel,
-      dataset_refresh,dataset_status,W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
+      dataset_refresh,dataset_status,W.HTML('<h4>Eğitim</h4>'),staged,refine_epochs,W.HTML('İki aşamalı: ayrı kayıt; DecomNet/T/H önce öğrenir, ardından en iyi Base dondurulur ve Refinement öğrenir.'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
       train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,checkpoint_picker,checkpoint_refresh,
       W.HTML('<b>Testte etkin ağlar (eğitim ağırlıkları değişmez)</b>'),W.VBox(list(net_checks.values())),
       W.HTML('RGB Attention kapalı: T=1. Uzamsal güçlendirme tek başına kapalı: H=1, headroom; ikisi kapalı: L_t=L. Refinement kapalı: artık=0. Wiener High Frequency kapalı: güncel T25 ve geçmiş v5 için yalnız Refinement girdisi sıfırlanır (tarihsel HF26: RGB Attention ve Refinement). Her alt küme ayrı sonuç klasörüne kaydedilir.'),

@@ -151,7 +151,7 @@ def tapetum_noise_auxiliary(out,low,normal,tapetum_net,lambda_net,attention_cont
     lam=lambda_net(l,d,x)
     return edge_aware_noise_loss(r*(l+lam*t),x,normal.detach())
 
-def joint_objective(out,low,normal,tapetum_net,lambda_net,attention_context=None):
+def joint_objective(out,low,normal,tapetum_net,lambda_net,attention_context=None,include_refinement=True):
     r,l,rh,lh=(out[k] for k in ('reflectance_low','illumination_low','reflectance_high','illumination_high'))
     base=out['base_enhanced'];final=out['raw_enhanced']
     y,yn=rgb_to_luminance(base),rgb_to_luminance(normal)
@@ -165,6 +165,7 @@ def joint_objective(out,low,normal,tapetum_net,lambda_net,attention_context=None
        'Tapetum':{'edge_aware_noise':tapetum_noise_auxiliary(out,low,normal,tapetum_net,lambda_net,attention_context)},
        'Refinement':{'charbonnier':charbonnier_loss(final,normal),'ssim':ssim_loss(final,normal)}
     }
+    if not include_refinement:terms.pop('Refinement')
     losses={name:sum(WEIGHTS[name][k]*v for k,v in group.items()) for name,group in terms.items()}
     total=sum(losses.values())
     if not torch.isfinite(total):raise ValueError("Nonfinite joint loss")

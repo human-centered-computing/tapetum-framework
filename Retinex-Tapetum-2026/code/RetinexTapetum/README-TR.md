@@ -1,5 +1,7 @@
 # RetinexTapetum — Uçtan uca ortak eğitim
 
+**İsteğe bağlı iki aşamalı eğitim:** RetinexTapetum-Staged ayrı kayıt yoludur. Önce DecomNet/T/H normal referansla 100 epoch eğitilir, en iyi doğrulama Base ağırlığı seçilip üç ağ dondurulur; ardından yalnız daha önce eğitilmemiş Refinement aynı normal referansla 100 epoch öğrenir. Otomatik test Base ve son görüntüyü ayrı değerlendirir; V7 ortak eğitim kayıtları korunur.
+
 
 **Güncel gürültü duyarlı eğitim (v7):** RGB Attention 25 kanallı v5 düzenine döner (377.879 parametre). İşaretli Wiener yüksek frekansı yalnız Refinement girdisinde kalır. Refinement öncesi Base üzerinde düz bölgelerde parlaklık yüksek geçiren bileşenini, kenarlarda işaretli gradyanı referansla eşleştiren kenar duyarlı gürültü kaybı eklenir (0,05). Yeni yardımcı kayıp yalnız T ve H’ye gradyan iletir; DecomNet ve Refinement etkilenmez. Önceki kayıplar ve katsayılar aynıdır. Tarihsel V5/HF26 checkpointleri yalnız doğrulanmış özgün protokolle test edilebilir.
 
