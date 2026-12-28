@@ -69,7 +69,14 @@ def show(catalog=None):
             for line in p.stdout:
                 if line.startswith('PNG_PREVIEW:'):
                     file=Path(line.split(':',1)[1].strip())
-                    if file.is_file():display(Image(filename=str(file),width=950))
+                    if file.is_file():
+                        # Re-render the actual saved maps, without touching science code.
+                        try:
+                            from map_preview import make_preview
+                            display(Image(filename=str(make_preview(file.parent)),width=1200))
+                        except Exception as exc:
+                            print('Formül önizlemesi oluşturulamadı:', exc, flush=True)
+                            display(Image(filename=str(file),width=950))
                 else:print(line,end='',flush=True)
             if p.wait():raise RuntimeError('İşlem başarısız; önceki tamamlanmış kayıt korundu.')
     def on_test(_=None):
@@ -85,6 +92,15 @@ def show(catalog=None):
                 for flag,val in [('paired',modes[test.value]),('png',test_png.value),('overwrite',test_over.value),('backup',test_backup.value)]:
                     if val:args.append('--'+flag)
                 run(args)
+                if test_png.value and m['visual'].value:
+                    try:
+                        from map_preview import make_preview
+                        results=route.result_path()
+                        for folder in sorted((results/'Images').glob('*')):
+                            if (folder/'Input.png').is_file():
+                                make_preview(folder,results/'Visuals'/f'{folder.name}-Formulas.png')
+                    except Exception as exc:
+                        print('Formül önizlemeleri oluşturulamadı:', exc, flush=True)
             except (Exception,KeyboardInterrupt) as e:print('Test durdu:',e,flush=True)
             finally:trb.disabled=teb.disabled=False
     def on_train(_=None):
@@ -101,6 +117,6 @@ def show(catalog=None):
             except (Exception,KeyboardInterrupt) as e:print('Eğitim durdu:',e,flush=True)
             finally:trb.disabled=teb.disabled=False
     trb.on_click(on_train);teb.on_click(on_test)
-    display(W.VBox([W.HTML('<h3>RetinexTapetum — Toplamsal Ortak Eğitim ve Test</h3>'),route.panel,
+    display(W.VBox([W.HTML('<h3>RetinexTapetum — Ortak Eğitim ve Test: L_t = L + Λ × T</h3>'),route.panel,
       W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
       train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,W.VBox(list(m.values())),test_png,W.HBox([test_over,test_backup,test_save]),teb,el]))

@@ -102,3 +102,5 @@ Uzamsal H haritası piksel başına tek kanallıdır; pozitif veya negatif değe
 ## 28 Aralık 2026 — Global RGB Attention
 
 25→32→32→3, 3×3 / 3×3 / 1×1 evrişim, Leaky ReLU(0.1), sigmoid; 16.579 dikkat parametresi. Tam düşük ışık görüntüsünün 9 genel bağlamı kırpmadan önce hesaplanır; çıkarımda yalnız giriş görüntüsü kullanılır. RGB kaybına 0.10 MSE(T,T*) eklendi; T* hedefi gradyandan ayrılır. L+Λ×T ve tek kanallı H/G korunur. Geceki pilot donmuş ayrıştırma/H/refinement ile çalışmıştı; bu ortak tam eğitim ayrı doğrulama gerektirir. Yeni mimari kimliği eski checkpoint protokolüyle uyuşmaz; geçmiş ağırlıklar korunur.
+
+- Formüllü dört sütunlu önizleme: `map_preview.py` gerçek PNG/NPY haritalarını değiştirmeden `Preview-Formulas.png` üretir. H, 1−L, işarete bağlı G, Λ=H×G, T, Λ×T ve Lₜ=L+Λ×T ayrı etiketlenir; ham NPY üzerinden formül hatası ve min/max/std gösterilir. Önceden kaydedilmiş bir klasör için `python map_preview.py /path/to/TrainingVisuals` çalıştırılabilir.
