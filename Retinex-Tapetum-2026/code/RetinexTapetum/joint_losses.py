@@ -78,14 +78,14 @@ def multiscale_signed_gradient_loss(pred,normal):
 def rgb_tapetum_auxiliary(out,low,normal,tapetum_net,attention_context=None):
     """Isolate the new RGB supervision gradient to T's CNN.
 
-    Recompute the same attention with detached R/L/D/input/context; the
+    Recompute the same attention with detached R/L/D/input/context/Wiener detail; the
     auxiliary reconstruction also uses detached Lambda. No gradients reach
     DecomNet, LambdaMap or Refinement from these terms. Inference is unchanged.
     Original shared RGB reconstruction terms remain in joint_objective.
     """
     r,l,d,lam=(out[k].detach() for k in ('reflectance_low','illumination_low','dark_prior','lambda_map'))
     context=attention_context.detach() if attention_context is not None else None
-    t=tapetum_net(low.detach(),l,r,d,context)
+    t=tapetum_net(low.detach(),l,r,d,context,frequency_high=out['frequency_high'].detach())
     base=r*(l+lam*t)
     y=normal.detach()
     oracle=dict(reflectance_low=r,illumination_low=l,lambda_map=lam,tapetum_attention=t)

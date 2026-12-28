@@ -85,11 +85,12 @@ class DecomNet(nn.Module):
 
 
 class TapetumAttention(nn.Module):
-    """Local RGB attention with full low-image context; 25 -> 64 -> 64 -> 3."""
-    def __init__(self):
+    """Local RGB attention with full low-image context and signed Wiener detail."""
+    def __init__(self, high_frequency=True):
         super().__init__()
+        self.high_frequency = high_frequency
         self.net = nn.Sequential(
-            nn.Conv2d(25, 64, kernel_size=3, padding=1),
+            nn.Conv2d(26 if high_frequency else 25, 64, kernel_size=3, padding=1),
             nn.LeakyReLU(0.1),
             nn.Conv2d(64, 64, kernel_size=3, padding=1),
             nn.LeakyReLU(0.1),
@@ -107,14 +108,18 @@ class TapetumAttention(nn.Module):
         quantiles = torch.quantile(intensity, x.new_tensor([0.1, 0.5, 0.9]), dim=1).T
         return torch.cat([mean, std, quantiles], dim=1).view(x.shape[0], 9, 1, 1)
 
-    def forward(self, x, L, R, D, context=None):
+    def forward(self, x, L, R, D, context=None, *, frequency_high=None):
         if context is None:
             context = self.global_features(x)
         chroma = x / (x.mean(dim=1, keepdim=True) + 0.025)
         local = F.avg_pool2d(x, 7, stride=1, padding=3, count_include_pad=False)
         context = context.expand(-1, -1, x.shape[-2], x.shape[-1])
-        features = torch.cat([x, L, R, D, chroma, local, context], dim=1)
-        return torch.sigmoid(self.net(features))
+        features = [x, L, R, D, chroma, local, context]
+        if self.high_frequency:
+            if frequency_high is None or frequency_high.shape != D.shape:
+                raise ValueError("RGB Tapetum requires one aligned signed Wiener high-frequency channel")
+            features.append(frequency_high)
+        return torch.sigmoid(self.net(torch.cat(features, dim=1)))
 
 
 def spatial_budgets(L):
@@ -223,12 +228,15 @@ class RetinexTapetum(nn.Module):
         5. Reconstruct base image R_low * L_t and refine it with a small residual.
     """
 
-    ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-v5"
+    LEGACY_ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-v5"
+    ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-hf26-v6"
 
-    def __init__(self, base=64):
+    def __init__(self, base=64, attention_high_frequency=True):
         super().__init__()
+        if not attention_high_frequency:
+            self.ARCHITECTURE = self.LEGACY_ARCHITECTURE
         self.decom_net = DecomNet(in_ch=3, base=64)
-        self.tapetum_net = TapetumAttention()
+        self.tapetum_net = TapetumAttention(high_frequency=attention_high_frequency)
         self.lambda_map_net = LambdaMap(in_ch=12, base=64)
         self.refine_net = ColorRefinement(
             in_ch=13,
@@ -245,7 +253,8 @@ class RetinexTapetum(nn.Module):
         dark_prior = torch.clamp(1.0 - rgb_to_luminance(L_low), 0.0, 1.0)
 
         # Attention says where to amplify; lambda_map says how strongly.
-        T = self.tapetum_net(low, L_low, R_low, dark_prior, attention_context)
+        T = self.tapetum_net(low, L_low, R_low, dark_prior, attention_context,
+                             frequency_high=y_high)
         if attention_mode == "ones":
             T = torch.ones_like(T)
         elif attention_mode == "pixel_mean":

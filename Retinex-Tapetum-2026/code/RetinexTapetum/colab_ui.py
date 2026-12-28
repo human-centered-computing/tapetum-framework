@@ -11,7 +11,7 @@ MODEL='RetinexTapetum'
 FULL=('psnr','ssim','lpips')
 METRICS=FULL+('niqe','brisque','pi','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','performance','visual')
 from dataset_registry import options, register
-from inference_controls import switches,subset_name,ablation_result_path,MAP_NAMES
+from inference_controls import switches,subset_name,ablation_result_path,MAP_NAMES,archived_checkpoint_names,archived_checkpoint,archive_result_path
 
 def catalog_modes(catalog=None, datasets_root=None):
     return options(datasets_root if datasets_root is not None else ROOT/'datasets')[2]
@@ -52,6 +52,8 @@ def show(catalog=None):
         ('rgb_attention','RGB Attention'),('spatial_amplification','Uzamsal güçlendirme'),('refinement','Residual Refinement'),('wiener_high_frequency','Wiener High Frequency'))}
     map_picker=W.SelectMultiple(description='Ara haritalar',options=MAP_NAMES,value=MAP_NAMES,rows=7,layout=W.Layout(width='95%'))
     test_png.observe(lambda c:setattr(map_picker,'disabled',not c['new']),names='value')
+    checkpoint_picker=W.Dropdown(description='Test ağırlığı',options=[('Güncel checkpoint','')],value='',layout=W.Layout(width='95%'))
+    checkpoint_refresh=W.Button(description='Yedek checkpointleri yenile',icon='refresh')
     m={k:W.Checkbox(description=k,value=True,indent=False) for k in METRICS};remember={k:True for k in FULL}
     route=Routing(W,MODEL,train,test,save,test_save,ROOT,DRIVE)
     trb=W.Button(description='Eğitimi başlat',button_style='success');teb=W.Button(description='Testi başlat',button_style='info');tl=W.Output();el=W.Output()
@@ -88,6 +90,19 @@ def show(catalog=None):
         if needed and not Path('/content/drive/MyDrive').exists():
             from google.colab import drive
             drive.mount('/content/drive')
+    def canonical_weights():
+        return (DRIVE if save.value else ROOT).joinpath('models',MODEL,*train.value.split(' / '),'checkpoints')
+    def refresh_checkpoints(_=None):
+        old=checkpoint_picker.value
+        names=archived_checkpoint_names(canonical_weights())
+        checkpoint_picker.options=[('Güncel checkpoint','')]+[(n,n) for n in names]
+        checkpoint_picker.value=old if old in names else ''
+    for widget in (train,save):widget.observe(refresh_checkpoints,names='value')
+    def refresh_archives(_):
+        try:drive_mount(save.value);refresh_checkpoints()
+        except Exception as exc:
+            with el:print('Yedek listesi yenilenemedi:',exc,flush=True)
+    checkpoint_refresh.on_click(refresh_archives);refresh_checkpoints()
     def deps(selected):
         for pkg,mod,needed in [('scikit-image','skimage','ssim' in selected),('scipy','scipy',any(k.endswith('-noise') for k in selected)),('lpips','lpips','lpips' in selected),('pyiqa','pyiqa',bool(set(selected)&{'niqe','brisque','pi'}))]:
             if needed and importlib.util.find_spec(mod) is None:subprocess.run([sys.executable,'-m','pip','install',pkg],check=True)
@@ -112,12 +127,14 @@ def show(catalog=None):
                 selected=[k for k,w in m.items() if w.value and not w.disabled]
                 if not selected:raise ValueError('En az bir metrik seçin.')
                 deps(selected)
-                canonical=(DRIVE if save.value else ROOT).joinpath('models',MODEL,*train.value.split(' / '),'checkpoints')
+                canonical=canonical_weights()
+                archive=checkpoint_picker.value
+                test_weights=archived_checkpoint(canonical,archive) if archive else route.evaluation_weights(canonical)
                 nets=switches(**{k:v.value for k,v in net_checks.items()})
-                dest=route.result_path()
+                dest=archive_result_path(route.result_path(),archive)
                 actual_result=ablation_result_path(dest,nets)
                 print('Test ağları:',subset_name(nets),'| sonuç:',actual_result,flush=True)
-                args=['test','--dataset',str(folder(test.value)),'--weights',str(route.evaluation_weights(canonical)),'--output',str(dest),'--metrics',*selected]
+                args=['test','--dataset',str(folder(test.value)),'--weights',str(test_weights),'--output',str(dest),'--metrics',*selected]
                 for flag,key in [('--disable-rgb-attention','rgb_attention'),('--disable-spatial-amplification','spatial_amplification'),('--disable-refinement','refinement'),('--disable-wiener-high-frequency','wiener_high_frequency')]:
                     if not nets[key]:args.append(flag)
                 if test_png.value and set(map_picker.value)!=set(MAP_NAMES):args+=['--maps',*map_picker.value]
@@ -145,13 +162,15 @@ def show(catalog=None):
                 for flag,val in [('resume',resume.value),('overwrite',overwrite.value),('backup',backup.value),('png',train_png.value)]:
                     if val:args.append('--'+flag)
                 run(args)
-                if after.value:on_test()
+                if after.value:
+                    checkpoint_picker.value=''
+                    on_test()
             except (Exception,KeyboardInterrupt) as e:print('Eğitim durdu:',e,flush=True)
             finally:trb.disabled=teb.disabled=False
     trb.on_click(on_train);teb.on_click(on_test)
     display(W.VBox([W.HTML('<h3>RetinexTapetum — Ortak Eğitim ve Test: L_t = L + Λ × T</h3>'),route.panel,
       dataset_refresh,dataset_status,W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
-      train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,
+      train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,checkpoint_picker,checkpoint_refresh,
       W.HTML('<b>Testte etkin ağlar (eğitim ağırlıkları değişmez)</b>'),W.VBox(list(net_checks.values())),
-      W.HTML('RGB Attention kapalı: T=1. Uzamsal güçlendirme tek başına kapalı: H=1, headroom; ikisi kapalı: L_t=L. Refinement kapalı: artık=0. Wiener High Frequency kapalı: refinement girdisindeki yüksek frekans=0. Her alt küme ayrı sonuç klasörüne kaydedilir.'),
+      W.HTML('RGB Attention kapalı: T=1. Uzamsal güçlendirme tek başına kapalı: H=1, headroom; ikisi kapalı: L_t=L. Refinement kapalı: artık=0. Wiener High Frequency kapalı: v6 RGB Attention ve Refinement girdilerinde yüksek frekans=0 (tarihsel v5: yalnız Refinement). Her alt küme ayrı sonuç klasörüne kaydedilir.'),
       W.VBox(list(m.values())),test_png,map_picker,W.HBox([test_over,test_backup,test_save]),teb,el]))

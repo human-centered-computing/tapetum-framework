@@ -17,7 +17,7 @@ PANELS = (
     ('IlluminationHeadroom', 'Illumination Headroom', '1 - max_RGB(L) (shared budget)'),
     ('SelectedGate', 'Selected Gate (G)', 'G = min(L) if H<0, else 1-max(L)'),
     ('DarknessGatedSpatialAmplificationMap', 'Darkness-Gated Spatial Map', 'Lambda = H * G'),
-    ('RGBAttentionMap', 'RGB Attention Map (T)', 'T = sigmoid(F_T(features_25))'),
+    ('RGBAttentionMap', 'RGB Attention Map (T)', 'T = sigmoid(F_T(features))'),
     ('TapetumIncrement', 'Tapetum Increment', 'Delta L = Lambda * T'),
     ('RelitIllumination', 'Relit Illumination (L_t)', 'L_t = L + Lambda * T'),
     ('Base', 'Base Reconstruction', 'I_base = R * L_t'),
@@ -35,6 +35,7 @@ def make_preview(folder, output=None):
     switch_file=folder/'NetworkSwitches.json'
     switches=json.loads(switch_file.read_text()) if switch_file.is_file() else None
     notes=switches['bypasses'] if switches else {}
+    hf26=switches.get('attention_high_frequency') if switches else None
     for name,_,_ in PANELS:
         path=folder/(name+'.npy')
         if path.is_file(): raw[name]=np.load(path,allow_pickle=False)
@@ -74,6 +75,7 @@ def make_preview(folder, output=None):
         x, y = (i%cols)*width, 100+(i//cols)*height
         draw.rounded_rectangle((x+5,y+3,x+width-5,y+height-4),radius=7,fill='white',outline='#cbd5e1')
         draw.text((x+13,y+10),label,fill='#15243a',font=heading)
+        if name=='RGBAttentionMap' and hf26 is not None:formula='T = sigmoid(F_T(features_'+('26' if hf26 else '25')+'))'
         if not shared and name=='IlluminationHeadroom': formula='1 - L (RGB; brightening budget)'
         if not shared and name=='SelectedGate': formula='G = L if H<0, else 1-L'
         draw.text((x+13,y+32),notes.get(name,formula),fill='#a14205' if name in notes else '#334155',font=font)

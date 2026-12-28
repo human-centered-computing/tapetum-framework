@@ -17,14 +17,39 @@ NOISE=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise')
 OPTIONS=FULL+BLIND+NOISE+('performance','visual')
 EVAL_PIN='c7cdef4a1ab0e470a675980b31d868dcb7a24aa6'
 SOURCE_FILES=('model.py','joint_losses.py','losses.py','config.py','workflow.py','evaluate_metrics.py')
-# Exact already-completed width64/chroma=1 training source (bd6b946).
-# Only test may accept this prior workflow digest; all other source hashes,
-# model architecture, loss protocol, manifest and checkpoint hash remain strict.
-PRIOR_INFERENCE_COMPATIBLE_WORKFLOW='2b75df4eeb30f0c0b4c88564a5cc14f3861b31f2f731c84886d4b4e7ac74a4e5'
-def compatible_test_sources(training_sources):
-    current=sources()
-    previous=current.copy();previous['workflow.py']=PRIOR_INFERENCE_COMPATIBLE_WORKFLOW
-    return training_sources==current or training_sources==previous
+# Explicit historical 25-channel training sources; accepted ONLY for inference.
+# Resume remains the strict current architecture/loss/source protocol.
+LEGACY_INFERENCE_SOURCES = [('ba204b9284a32ebb1c305c8f4aef59917b1861c2',
+  'joint-rgb-tapetum-structure-v1',
+  {'config.py': 'd34010da6628b7ca63e438cb0dbae9736770e2f72b71cf41e52055fe3adde79d',
+   'evaluate_metrics.py': '63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae',
+   'joint_losses.py': '0b770e3d88eb3e2c40d05d6f1c158d573d2402b7676e47439b5ae6542f76f4de',
+   'losses.py': '50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6',
+   'model.py': '343219529acd82db7f091465ee75d3ff9cdf11480a0a1c09ee55f30492009651',
+   'workflow.py': '2b75df4eeb30f0c0b4c88564a5cc14f3861b31f2f731c84886d4b4e7ac74a4e5'}),
+ ('bd6b946c9a0eccbfca94407d0f4adc7b0693abd7',
+  'joint-rgb-tapetum-structure-chroma1-v2',
+  {'config.py': 'd34010da6628b7ca63e438cb0dbae9736770e2f72b71cf41e52055fe3adde79d',
+   'evaluate_metrics.py': '63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae',
+   'joint_losses.py': '95b120e4e33b03cafb5f9b1321c22a9f856afa12b09a626d3c9460056ad0daf0',
+   'losses.py': '50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6',
+   'model.py': '343219529acd82db7f091465ee75d3ff9cdf11480a0a1c09ee55f30492009651',
+   'workflow.py': '2b75df4eeb30f0c0b4c88564a5cc14f3861b31f2f731c84886d4b4e7ac74a4e5'}),
+ ('3b78cc94c9b70dc0e6a92aff1583939190496c02',
+  'joint-rgb-tapetum-structure-chroma1-v2',
+  {'config.py': 'd34010da6628b7ca63e438cb0dbae9736770e2f72b71cf41e52055fe3adde79d',
+   'evaluate_metrics.py': '63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae',
+   'joint_losses.py': '95b120e4e33b03cafb5f9b1321c22a9f856afa12b09a626d3c9460056ad0daf0',
+   'losses.py': '50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6',
+   'model.py': '343219529acd82db7f091465ee75d3ff9cdf11480a0a1c09ee55f30492009651',
+   'workflow.py': 'c28a18b86765e7f4a92ef7e8bc459ed050d8aa3d41dc0890bce5fffd833b08bb'})]
+def checkpoint_attention_hf(proto):
+    """Return True for current HF26, False for exact known width64-v5 sources."""
+    if proto['architecture']==RetinexTapetum.ARCHITECTURE and proto.get('loss_protocol')==LOSS_PROTOCOL and proto['sources']==sources():
+        return True
+    if proto['architecture']==RetinexTapetum.LEGACY_ARCHITECTURE and any(proto.get('loss_protocol')==loss and proto['sources']==source for _,loss,source in LEGACY_INFERENCE_SOURCES):
+        return False
+    raise ValueError('Checkpoint architecture, loss protocol or source differs; use the exact historic training source.')
 def sha(p): return ev.sha(p)
 def atomic_json(p,x):
     t=p.with_suffix('.partial');t.write_text(json.dumps(x,indent=2,allow_nan=False));t.replace(p)
@@ -132,7 +157,7 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
     n=max(1,round(len(ids)*.1));tr,va=ids[n:],ids[:n]
     if not tr:raise ValueError('Need at least two Train pairs')
     protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
-          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T 25->64->64->3; global context calculated before crop; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
+          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T 26->64->64->3; global context calculated before crop; signed Wiener HF at current crop resolution; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset.name)
     if out.exists() and not overwrite:
         if (out/'complete.json').is_file():raise FileExistsError('Completed checkpoint preserved; choose overwrite')
@@ -217,10 +242,11 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
     if device=='cuda' and not torch.cuda.is_available():raise RuntimeError('GPU required')
     if out.exists() and not overwrite:raise FileExistsError('Existing results preserved')
     done=json.loads((weights/'complete.json').read_text());proto=done['protocol']
-    if proto['architecture']!=RetinexTapetum.ARCHITECTURE or proto.get('loss_protocol')!=LOSS_PROTOCOL or not compatible_test_sources(proto['sources']) or sha(weights/'best.pt')!=done['best_sha']:raise ValueError('Checkpoint architecture, loss protocol, source or hash differs; use the exact training source for historical weights')
+    attention_hf=checkpoint_attention_hf(proto)
+    if sha(weights/'best.pt')!=done['best_sha']:raise ValueError('Checkpoint hash differs')
     state=torch.load(weights/'best.pt',map_location=device,weights_only=True)
     if state['protocol']!=proto:raise ValueError('Checkpoint protocol differs')
-    m=RetinexTapetum(base=proto['base']).to(device)
+    m=RetinexTapetum(base=proto['base'],attention_high_frequency=attention_hf).to(device)
     m.load_state_dict(state['model'],strict=True);m.eval()
     items=pairs(dataset,'Test') if paired else [(k,p,None) for k,p in index(dataset/'Test'/'Low' if (dataset/'Test'/'Low').is_dir() else dataset/'Low' if (dataset/'Low').is_dir() else dataset).items()]
     evm=ev.MetricEngine([k for k in metrics if k in FULL+BLIND],device)
@@ -235,8 +261,8 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
             xx=tensor(x[None],device);yy=tensor(y[None],device) if q else None
             infer(m,xx,selected);sync();t=time.perf_counter();v=infer(m,xx,selected);sync();ms=1000*(time.perf_counter()-t);timing.append(ms)
             dest=stage/'Images'/k;names=export_pngs(dest,v,xx,yy,png,maps,raw_intermediates=subset or maps is not None)
-            if subset or maps is not None:
-                atomic_json(dest/'NetworkSwitches.json',dict(selected=selected,bypasses=bypass_notes(selected)))
+            if subset or maps is not None or not attention_hf:
+                atomic_json(dest/'NetworkSwitches.json',dict(selected=selected,bypasses=bypass_notes(selected,attention_hf),attention_high_frequency=attention_hf))
             row={'image':k,**evm.score(ev.rgb(dest/'Enhanced.png'),ev.rgb(dest/'Input.png'),ev.rgb(dest/'Normal.png') if q else None)}
             mask=flat_mask(x) if set(metrics)&set(NOISE) else None
             for key,src in zip(NOISE,('reflectance_low','illumination_low','illumination_t','enhanced')):
@@ -244,7 +270,7 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
             if 'performance' in metrics:row['inference_ms']=ms
             rows.append(row);receipts.append(dict(image=k,low_sha256=sha(p),normal_sha256=sha(q) if q else None,enhanced_sha256=sha(dest/'Enhanced.png')))
             if 'visual' in metrics:
-                (stage/'Visuals').mkdir(exist_ok=True);ev.montage(stage/'Visuals'/(k+'.png'),[(n+(' ['+bypass_notes(selected)[n]+']' if n in bypass_notes(selected) else ''),dest/(n+'.png')) for n in names])
+                (stage/'Visuals').mkdir(exist_ok=True);ev.montage(stage/'Visuals'/(k+'.png'),[(n+(' ['+bypass_notes(selected,attention_hf)[n]+']' if n in bypass_notes(selected,attention_hf) else ''),dest/(n+'.png')) for n in names])
                 if subset and png:
                     from map_preview import make_preview
                     make_preview(dest,stage/'Visuals'/(k+'-Formulas.png'))
@@ -262,7 +288,7 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
         result_protocol['inference_source']=dict(sources(),**{'inference_controls.py':sha(HERE/'inference_controls.py')})
     if maps is not None:result_protocol['intermediate_maps']=list(maps)
     if subset:
-        result_protocol['inference_ablation']=dict(selected=selected,subset=subset_name(selected),bypasses=bypass_notes(selected),checkpoint_unchanged=True)
+        result_protocol['inference_ablation']=dict(selected=selected,subset=subset_name(selected),bypasses=bypass_notes(selected,attention_hf),checkpoint_unchanged=True,attention_high_frequency=attention_hf)
     atomic_json(stage/'protocol.json',result_protocol)
     atomic_json(stage/'Hyperparameters.json',proto);atomic_json(stage/'complete.json',summary)
     promote(stage,out,backup);print('Test tamamlandı:',out,flush=True)
