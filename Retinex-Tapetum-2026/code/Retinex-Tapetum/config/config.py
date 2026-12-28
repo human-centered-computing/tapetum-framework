@@ -95,9 +95,9 @@ HPO_DEFAULTS=dict(trials=12,epochs=25,eval_every=5,ssim_tolerance=.005,lpips_tol
 # Dataset profiles are data-only files; no arbitrary Python is executed.
 from pathlib import Path
 from copy import deepcopy
-import ast,hashlib,math,re
+import ast,hashlib,math,re,os
 CONFIG_DIR=Path(__file__).resolve().parent
-DRIVE_CONFIG_DIR=Path('/content/drive/MyDrive/Retinex-Tapetum-2026/config')/CONFIG_DIR.parent.name
+DRIVE_CONFIG_DIR=Path(os.environ.get('RETINEX_DRIVE_BASE','/content/drive/MyDrive/Retinex-Tapetum-2026'))/'config'/CONFIG_DIR.parent.name
 LOCAL_CONFIG_DIR=Path('/content/Retinex-Tapetum-2026/config')/CONFIG_DIR.parent.name
 def dataset_label(path):
     path=Path(path)
