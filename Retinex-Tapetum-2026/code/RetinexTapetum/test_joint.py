@@ -59,7 +59,7 @@ class Joint(unittest.TestCase):
         layer=LambdaMap()
         for h in (-1., -.5, 0., .5, 1.):
             layer.net=Constant(h)
-            spatial,strength,budget=layer(l,d,return_maps=True)
+            spatial,strength,budget=layer(l,d,l,return_maps=True)
             expected=h*l.amin(1,keepdim=True) if h<0 else h*(1-l.amax(1,keepdim=True))
             torch.testing.assert_close(spatial,expected)
             for t in (0., .5, 1.):
@@ -74,16 +74,28 @@ class Joint(unittest.TestCase):
                 return x[:, :1]*0 + torch.tensor([-1.,1.]).view(1,1,1,2)
         L=torch.tensor([.1,.8,.4,.6,.7,.2]).view(1,3,1,2)
         layer=LambdaMap();layer.net=Signed()
-        lam,h,headroom=layer(L,1-L.mean(1,keepdim=True),True)
+        lam,h,headroom=layer(L,1-L.mean(1,keepdim=True),L,True)
         torch.testing.assert_close(lam,torch.tensor([-.1,.2]).view(1,1,1,2))
         self.assertTrue(torch.all((L+lam>=-1e-7)&(L+lam<=1+1e-7)))
         self.assertEqual(lam.shape,(1,1,1,2))
 
+    def test_rich_h_features(self):
+        from model import LambdaMap
+        L=torch.full((1,3,17,19),.02,requires_grad=True)
+        low=torch.rand_like(L)
+        features=LambdaMap.features(L,1-L.mean(1,keepdim=True),low)
+        self.assertEqual(features.shape,(1,12,17,19))
+        self.assertTrue(features.isfinite().all())
+        self.assertGreater(float(features[:,9:10].std()),0)
+        features.sum().backward()
+        self.assertTrue(L.grad.isfinite().all())
     def test_direct_spatial_target(self):
         from model import LambdaMap
         from joint_losses import spatial_target_loss
         layer=LambdaMap()
-        self.assertEqual(layer.net[0].in_channels,4)
+        self.assertEqual(layer.net[0].in_channels,12)
+        self.assertEqual(layer.net[0].out_channels,48)
+        self.assertEqual(layer.net[4].dilation,(4,4))
         self.assertEqual(layer.net[2].dilation,(2,2))
         self.assertEqual(layer.net[-2].out_channels,1)
         r=torch.full((1,3,2,3),.8)

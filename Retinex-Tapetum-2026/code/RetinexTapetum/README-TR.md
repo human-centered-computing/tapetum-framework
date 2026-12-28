@@ -111,3 +111,8 @@ Uzamsal H haritası piksel başına tek kanallıdır; pozitif veya negatif değe
 
 ### Tek kanallı uzamsal güçlendirme (v3)
 H, G, Λ: 1 kanal; T, ΔL, Lₜ: 3 kanal. G= min_RGB(L) (H<0), aksi halde 1−max_RGB(L). Lₜ=L+Λ×T. H hedefi aynı tek kanallı kapı üzerinden hesaplanır. T ağı ve refinement parametreleri değişmez; Λ refinement girdisinde yalnızca üç kez kopyalanır. Önceki üç kanallı Λ deneyleri yeni sürümle karıştırılmamalıdır.
+
+
+### Kontrast zenginleştirilmiş uzamsal H (v4)
+
+H: 12→48→48→48→48→1; 3×3 (dilation 1, 2, 4, 1), 1×1, LeakyReLU 0.1, tanh. Girdiler RGB L, D, log-L, iki yerel kontrast, kenar, normalize log-L ve düşük ışıklı X'in log-parlaklığı/iki yerel kontrastıdır. Hepsi düşük ışık girdisinden türetilir; fiziksel L, tek kanallı G/Λ, RGB T ve ortak kayıp aynıdır. R/L/T sabit, Refinement kapalı pilotta aday doğrulama ile seçildi; 15 LOL-v1 testinde H std 0.00886→0.02796, PSNR 18.2818→18.3033, SSIM 0.75541→0.75469. Bu, birleşik tam kalite artışı kanıtı değildir; aynı protokolle yeniden eğitim gerekir. Mimari kimliği eski checkpointleri kabul etmez.

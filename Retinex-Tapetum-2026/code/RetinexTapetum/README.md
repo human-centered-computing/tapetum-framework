@@ -86,3 +86,8 @@ The current TapetumAttention uses 25→32→32→3 channels, 3×3, 3×3 and 1×1
 ## Spatial H CNN update
 
 LambdaMap now uses 4→32→32→1 (3×3, dilation-2 3×3, 1×1, LeakyReLU 0.1, Tanh). The illumination equations and RGB Attention are unchanged. A detached confidence-weighted signed least-squares H target with fixed R/L/T is added to Spatial loss (0.5). The isolated T=1, no-refinement pilot improved 15-image LOL-v1 PSNR 8.7228→17.6635 and SSIM 0.5533→0.7029, with H spatial std 0.00409→0.08349. Joint retraining is required.
+
+
+## Contrast-rich spatial H (v4)
+
+H uses 12→48→48→48→48→1 (3×3 dilation 1, 2, 4, 1; 1×1 output; LeakyReLU 0.1; tanh). Inputs: RGB L, darkness D, log-luminance and two local contrasts of L, edge magnitude, normalized log-L and log-luminance/two local contrasts of low X. All cues are derived from the low input; physical L, shared signed single-channel G and Λ, RGB T, and the joint loss are unchanged. A fixed-R/L/T, no-refinement pilot selected this candidate on held-out training validation crops; on 15 LOL-v1 tests H std increased 0.00886→0.02796, PSNR 18.2818→18.3033 and SSIM 0.75541→0.75469. This is not evidence of a full joint quality improvement; retrain and compare under the same protocol. The new architecture rejects historical checkpoints.

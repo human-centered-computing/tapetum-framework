@@ -123,24 +123,45 @@ def spatial_budgets(L):
 
 
 class LambdaMap(nn.Module):
-    """One signed spatial coefficient per pixel; tested 4→32→32→1 CNN."""
-    def __init__(self, in_ch=4, base=32):
+    """One signed spatial coefficient per pixel; contrast-rich 12→48→48→48→48→1 CNN."""
+    def __init__(self, in_ch=12, base=48):
         super().__init__()
-        if in_ch != 4 or base != 32:
-            raise ValueError("LambdaMap requires four input and 32 feature channels")
+        if in_ch != 12 or base != 48:
+            raise ValueError("LambdaMap requires twelve input and 48 feature channels")
         self.net = nn.Sequential(
-            nn.Conv2d(4, 32, 3, padding=1),
+            nn.Conv2d(12, 48, 3, padding=1),
             nn.LeakyReLU(0.1),
-            nn.Conv2d(32, 32, 3, padding=2, dilation=2),
+            nn.Conv2d(48, 48, 3, padding=2, dilation=2),
             nn.LeakyReLU(0.1),
-            nn.Conv2d(32, 1, 1),
+            nn.Conv2d(48, 48, 3, padding=4, dilation=4),
+            nn.LeakyReLU(0.1),
+            nn.Conv2d(48, 48, 3, padding=1),
+            nn.LeakyReLU(0.1),
+            nn.Conv2d(48, 1, 1),
             nn.Tanh(),
         )
         nn.init.zeros_(self.net[-2].weight)
         nn.init.constant_(self.net[-2].bias, 1.0)
 
-    def forward(self, L, dark_prior, return_maps=False):
-        H = self.net(torch.cat([L, dark_prior], dim=1))
+    @staticmethod
+    def features(L, dark_prior, low):
+        """Twelve low-input-only cues; contrast expansion leaves the physical L unchanged."""
+        def avg(x, k):
+            return F.avg_pool2d(x, k, stride=1, padding=k // 2, count_include_pad=False)
+        def contrast(x, k):
+            mean = avg(x, k)
+            return ((x - mean) / (mean + 0.025)).clamp(-1, 1)
+        log_l = torch.log1p(31 * rgb_to_luminance(L)) / math.log(32)
+        log_x = torch.log1p(31 * rgb_to_luminance(low)) / math.log(32)
+        edge = (log_l - avg(log_l, 3)).abs().clamp(0, 1)
+        norm = ((log_l - log_l.mean((-2, -1), keepdim=True)) /
+                (log_l.std((-2, -1), keepdim=True, unbiased=False) + 0.025)).clamp(-3, 3) / 3
+        return torch.cat([L, dark_prior, log_l, contrast(log_l, 7),
+                          contrast(log_l, 15), edge, norm, log_x,
+                          contrast(log_x, 7), contrast(log_x, 15)], dim=1)
+
+    def forward(self, L, dark_prior, low, return_maps=False):
+        H = self.net(self.features(L, dark_prior, low))
         lower, headroom = spatial_budgets(L)
         G = torch.where(H < 0, lower, headroom)
         spatial = H * G
@@ -202,13 +223,13 @@ class RetinexTapetum(nn.Module):
         5. Reconstruct base image R_low * L_t and refine it with a small residual.
     """
 
-    ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-global-attention-v3"
+    ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-v4"
 
     def __init__(self, base=64):
         super().__init__()
         self.decom_net = DecomNet(in_ch=3, base=64)
         self.tapetum_net = TapetumAttention()
-        self.lambda_map_net = LambdaMap(in_ch=4, base=32)
+        self.lambda_map_net = LambdaMap(in_ch=12, base=48)
         self.refine_net = ColorRefinement(
             in_ch=13,
             base=max(base // 2, 16),
@@ -231,7 +252,7 @@ class RetinexTapetum(nn.Module):
             T = T.mean(dim=1, keepdim=True).expand_as(T)
         elif attention_mode != "learned":
             raise ValueError("Unknown attention mode")
-        lambda_map, H, D = self.lambda_map_net(L_low, dark_prior, return_maps=True)
+        lambda_map, H, D = self.lambda_map_net(L_low, dark_prior, low, return_maps=True)
 
         # Tapetum illumination update: active, spatially adaptive light reuse.
         tapetum = lambda_map * T
