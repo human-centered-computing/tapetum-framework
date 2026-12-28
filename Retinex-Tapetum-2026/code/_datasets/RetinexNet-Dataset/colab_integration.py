@@ -236,5 +236,4 @@ def attach(ns, preparer):
     ns["ozel_veri_bilgileri"]()
     btn.on_click(old_callback,remove=True)
     btn.on_click(on_click)
-    print("ℹ️ RetinexNet-Dataset seçildi. Verileri almak için “Colab’a al” düğmesine basın.",flush=True)
 # END — Changed by Murat Delen

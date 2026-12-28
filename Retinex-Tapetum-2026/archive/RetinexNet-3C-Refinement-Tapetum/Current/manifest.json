@@ -1,0 +1,10 @@
+{
+  "LICENSE-RetinexNet": "92545490b5e144d7989c4afa4edb43912329547bf3a0a1d7afcb0d429004956e",
+  "RetinexNet/model.py": "a53c8aea6e7129ff5ec076e7391fc33120c05554b826fad1881f844bfe4dac31",
+  "RetinexNet-3C/workflow.py": "d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890",
+  "RetinexNet-3C-Refinement/wiener_residual.py": "9365cbd6fe72919b06a8a0b4b1922452742fc6257ee84dbd44423c8448d9090d",
+  "RetinexNet-3C-Refinement/wiener_workflow.py": "eee4e7854ffe7d5d09a9dddbaeaf48ca2c5b64bbcd86451908445e6376cb46b1",
+  "RetinexNet-3C-Refinement-Tapetum/Common/Reference/config.py": "d9dfabf0be599ba647637e33d54672aeb0a128a7ceb6c09780121d43f4447fc2",
+  "RetinexNet-3C-Refinement-Tapetum/Common/Reference/losses.py": "50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6",
+  "evaluate.py": "9b96a4c00db7519d968179529e7427c34b3f90a9d250e0ddd5920d54b628c023"
+}

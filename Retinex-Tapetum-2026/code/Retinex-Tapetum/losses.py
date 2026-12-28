@@ -183,7 +183,7 @@ def illumination_smoothness_loss(L, x):
     return loss_x + loss_y
 
 
-def decomposition_loss(output, low, high):
+def decomposition_loss(output, low, high, *, include_enhanced=True):
     """
     Retinex decomposition consistency loss.
 
@@ -201,14 +201,12 @@ def decomposition_loss(output, low, high):
     R_high = output["reflectance_high"]
     L_low = output["illumination_low"]
     L_high = output["illumination_high"]
-    L_t = output["illumination_t"]
 
     loss_recon_low = charbonnier_loss(recon_low, low)
     loss_recon_high = charbonnier_loss(recon_high, high)
     loss_reflect = F.l1_loss(R_low, R_high)
     loss_smooth_low = illumination_smoothness_loss(L_low, low)
     loss_smooth_high = illumination_smoothness_loss(L_high, high)
-    loss_smooth_enh = illumination_smoothness_loss(L_t, low)
 
     total = (
         W_RECON_LOW * loss_recon_low
@@ -216,8 +214,11 @@ def decomposition_loss(output, low, high):
         + W_REFLECT * loss_reflect
         + W_SMOOTH_LOW * loss_smooth_low
         + W_SMOOTH_HIGH * loss_smooth_high
-        + W_SMOOTH_ENH * loss_smooth_enh
     )
+
+    if include_enhanced:
+        loss_smooth_enh=illumination_smoothness_loss(output["illumination_t"],low)
+        total=total+W_SMOOTH_ENH*loss_smooth_enh
 
     logs = {
         "decomp": total.item(),
@@ -226,8 +227,8 @@ def decomposition_loss(output, low, high):
         "reflect": loss_reflect.item(),
         "smooth_low": loss_smooth_low.item(),
         "smooth_high": loss_smooth_high.item(),
-        "smooth_enh": loss_smooth_enh.item(),
     }
+    if include_enhanced:logs["smooth_enh"]=loss_smooth_enh.item()
     return total, logs
 
 
@@ -242,19 +243,21 @@ def total_loss_fn(output, low, gt, perceptual_fn=None, lpips_weight=None):
     pred = output["enhanced"]
     T = output["tapetum_attention"]
     effective_lpips_weight = W_LPIPS if lpips_weight is None else lpips_weight
+    if effective_lpips_weight > 0 and perceptual_fn is None:
+        raise ValueError("LPIPS weight is positive but the perceptual model is unavailable.")
 
     # Direct output quality losses.
     l1 = charbonnier_loss(pred, gt)
     ssim_l = ssim_loss(pred, gt)
     color_l = color_consistency_loss(pred, gt)
     chroma_l = chroma_consistency_loss(pred, gt)
-    attn_l = attention_regularization(T)
+    attn_l = attention_regularization(T) if output.get("attention_learned", True) else pred.new_zeros(())
     edge_l = edge_detail_loss(pred, gt)
     dark_noise_l = dark_region_chroma_noise_loss(pred, gt, low)
     lpips_l = lpips_perceptual_loss(pred, gt, perceptual_fn)
 
     # Retinex-specific regularization terms.
-    decomp_l, decomp_logs = decomposition_loss(output, low, gt)
+    decomp_l, decomp_logs = decomposition_loss(output, low, gt, include_enhanced=output.get("decomp_include_enhanced",True))
 
     total = (
         W_CHAR * l1
@@ -284,6 +287,16 @@ def total_loss_fn(output, low, gt, perceptual_fn=None, lpips_weight=None):
         "reflect": decomp_logs["reflect"],
         "smooth_low": decomp_logs["smooth_low"],
         "smooth_high": decomp_logs["smooth_high"],
-        "smooth_enh": decomp_logs["smooth_enh"],
     }
+    if "smooth_enh" in decomp_logs:logs["smooth_enh"]=decomp_logs["smooth_enh"]
     return total, logs
+
+def simple_loss_fn(output, low, gt):
+    """Three groups: pixel reconstruction, structural similarity, unchanged Retinex regularization.
+    Optional color/chroma/attention/edge/noise/LPIPS terms are excluded, not merely zero-weighted.
+    """
+    pixel=charbonnier_loss(output["enhanced"],gt)
+    structure=ssim_loss(output["enhanced"],gt)
+    decomp,details=decomposition_loss(output,low,gt,include_enhanced=False)
+    total=W_CHAR*pixel+W_SSIM*structure+decomp
+    return total,{"total":total.item(),"l1":pixel.item(),"ssim":structure.item(),**details}

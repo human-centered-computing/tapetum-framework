@@ -1,0 +1,8 @@
+numpy<2
+Pillow
+scipy
+scikit-image
+torch>=2.2
+tensorflow>=2.16
+tf-keras
+# Optional perceptual/blind metrics: lpips, pyiqa (weights may need caching)

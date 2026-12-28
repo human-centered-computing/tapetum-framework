@@ -1,0 +1,155 @@
+"""RetinexTapetum independent train / test panel. No training on import."""
+import sys,subprocess,importlib.util
+from pathlib import Path
+HERE=Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE))
+import project_standards as standards
+from output_paths import Routing
+ROOT=Path('/content/Retinex-Tapetum-2026')
+DRIVE=Path('/content/drive/MyDrive/Retinex-Tapetum-2026')
+MODEL='RetinexTapetumSequential'
+FULL=('psnr','ssim','lpips')
+METRICS=FULL+('niqe','brisque','pi','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','performance','visual')
+from dataset_registry import options, register
+
+def catalog_modes(catalog=None, datasets_root=None):
+    return options(datasets_root if datasets_root is not None else ROOT/'datasets')[2]
+def preview_bytes(file,args):
+    file=Path(file)
+    candidates=[file]
+    if args and args[0]=='train' and '--output' in args:
+        final=Path(args[args.index('--output')+1])
+        for parent in file.parents:
+            if parent.name.startswith('.pending-joint-') and parent.parent==final.parent:
+                candidates.append(final/file.relative_to(parent));break
+    for candidate in candidates:
+        try:return candidate.read_bytes()
+        except OSError:pass
+    return None
+
+def variant_name(rgb,spatial,refinement):
+    return MODEL if rgb and spatial and refinement else f'{MODEL}-T{int(rgb)}-H{int(spatial)}-R{int(refinement)}'
+
+def show(catalog=None):
+    import ipywidgets as W
+    from IPython.display import display,clear_output,Image
+    try:
+        from google.colab import output
+        output.enable_custom_widget_manager()
+    except ImportError:pass
+    global refresh_registered_datasets
+    catalog={} if catalog is None else catalog
+    train_names,test_names,modes=options(ROOT/'datasets');modes['']=False
+    train=W.Dropdown(description='Eğitim verisi',options=train_names or [('Veri seti yok','')],value=train_names[0] if train_names else '',layout=W.Layout(width='95%'))
+    test=W.Dropdown(description='Test verisi',options=test_names or [('Veri seti yok','')],value=test_names[0] if test_names else '',layout=W.Layout(width='95%'))
+    nums={k:(W.IntText if type(v)==int else W.FloatText)(description=k,value=v) for k,v in
+          dict(epochs=100,batch_size=16,crop=96,seed=42,base=64,lr=.0001).items()}
+    save=W.Checkbox(description='Drive’a kaydet',value=True);test_save=W.Checkbox(description='Testi Drive’a kaydet',value=True)
+    resume=W.Checkbox(description='Eğitime devam et',value=False);overwrite=W.Checkbox(description='Üzerine yaz',value=False)
+    backup=W.Checkbox(description='Eskisini yedekle',value=True);test_over=W.Checkbox(description='Test üzerine yaz',value=False);test_backup=W.Checkbox(description='Eski testi yedekle',value=True)
+    after=W.Checkbox(description='Eğitimden sonra test',value=True)
+    train_png=W.Checkbox(description='Eğitimde ara katmanları PNG olarak kaydet ve göster',value=False,layout=W.Layout(width='95%'))
+    test_png=W.Checkbox(description='Testte tüm ara katmanları PNG olarak kaydet',value=True,layout=W.Layout(width='95%'))
+    m={k:W.Checkbox(description=k,value=True,indent=False) for k in METRICS};remember={k:True for k in FULL}
+    toggles={k:W.Checkbox(description=v,value=True,indent=False) for k,v in [('rgb_attention','RGB Attention (T)'),('spatial','Spatial Amplification (Λ)'),('refinement','Refinement')]}
+    route=Routing(W,MODEL,train,test,save,test_save,ROOT,DRIVE)
+    def variant():
+        return variant_name(*(w.value for w in toggles.values()))
+    def module_args():
+        return [('' if w.value else '--no-')+k.replace('_','-') if not w.value else '--'+k.replace('_','-') for k,w in toggles.items()]
+    def variant_changed(_=None):
+        route.model=variant();route.refresh()
+    for w in toggles.values():w.observe(variant_changed,names='value')
+    def lock_modules(locked):
+        for w in toggles.values():w.disabled=locked
+    trb=W.Button(description='Eğitimi başlat',button_style='success');teb=W.Button(description='Testi başlat',button_style='info');tl=W.Output();el=W.Output()
+    def refresh(_=None):
+        if test.value not in modes:return
+        for k in FULL:
+            if not modes[test.value] and not m[k].disabled:remember[k]=m[k].value
+            m[k].disabled=not modes[test.value];m[k].value=remember[k] if modes[test.value] else False
+    test.observe(refresh,names='value');refresh()
+    dataset_refresh=W.Button(description='Veri setlerini yenile',icon='refresh')
+    dataset_status=W.HTML('')
+    def datasets_updated():
+        refresh()
+        dataset_status.value='Mevcut datasets klasörleri güncellendi.'
+    refresh_datasets=register(MODEL,ROOT/'datasets',train,test,modes,datasets_updated,lambda:trb.disabled or teb.disabled)
+    dataset_refresh.on_click(refresh_datasets)
+    refresh_registered_datasets=refresh_datasets
+    def apply(d):
+        if trb.disabled or teb.disabled:raise RuntimeError('Çalışan eğitim/test ayarları değiştirilmez')
+        standards.bind(d,{'train_dataset':[train],'test_dataset':[test],'epochs':[nums['epochs']],'batch':[nums['batch_size']],
+          'crop':[nums['crop']],'seed':[nums['seed']],'mode':[route.mode],'save_to_drive':[save,test_save],
+          'resume':[resume],'overwrite':[overwrite,test_over],'backup':[backup,test_backup],'auto_test':[after]})
+        if 'metrics' in d:
+            for k,w in m.items():
+                if k in FULL:remember[k]=k in d['metrics']
+                w.value=k in d['metrics'] and not w.disabled
+            refresh()
+    route.mode.value = "Result"
+    # Do not inherit an older experiment configuration implicitly.
+    def folder(k):
+        if not k:raise ValueError('Önce datasets klasöründe geçerli bir veri seti hazırlayın.')
+        return ROOT.joinpath('datasets',*k.split(' / '))
+    def drive_mount(needed):
+        if needed and not Path('/content/drive/MyDrive').exists():
+            from google.colab import drive
+            drive.mount('/content/drive')
+    def deps(selected):
+        for pkg,mod,needed in [('scikit-image','skimage','ssim' in selected),('scipy','scipy',any(k.endswith('-noise') for k in selected)),('lpips','lpips','lpips' in selected),('pyiqa','pyiqa',bool(set(selected)&{'niqe','brisque','pi'}))]:
+            if needed and importlib.util.find_spec(mod) is None:subprocess.run([sys.executable,'-m','pip','install',pkg],check=True)
+    def run(args):
+        with subprocess.Popen([sys.executable,'-u',str(HERE/'workflow.py'),*args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1) as p:
+            for line in p.stdout:
+                if line.startswith('PNG_PREVIEW:'):
+                    file=Path(line.split(':',1)[1].strip())
+                    # The subprocess may promote its pending folder while the UI reads it.
+                    # Use pre-rendered bytes; do not write to a pending directory here.
+                    data=preview_bytes(file,args)
+                    if data is not None:
+                        try:display(Image(data=data,width=1200))
+                        except Exception as exc:print('Önizleme gösterilemedi; eğitim devam ediyor:',exc,flush=True)
+                else:print(line,end='',flush=True)
+            if p.wait():raise RuntimeError('İşlem başarısız; önceki tamamlanmış kayıt korundu.')
+    def on_test(_=None):
+        with el:
+            clear_output(wait=True);trb.disabled=teb.disabled=True;lock_modules(True)
+            try:
+                drive_mount(save.value or test_save.value)
+                selected=[k for k,w in m.items() if w.value and not w.disabled]
+                if not selected:raise ValueError('En az bir metrik seçin.')
+                deps(selected)
+                canonical=(DRIVE if save.value else ROOT).joinpath('models',variant(),*train.value.split(' / '),'checkpoints')
+                args=['test','--dataset',str(folder(test.value)),'--weights',str(route.evaluation_weights(canonical)),'--output',str(route.result_path()),'--metrics',*selected,*module_args()]
+                for flag,val in [('paired',modes[test.value]),('png',test_png.value),('overwrite',test_over.value),('backup',test_backup.value)]:
+                    if val:args.append('--'+flag)
+                run(args)
+                if test_png.value and m['visual'].value:
+                    try:
+                        from map_preview import make_preview
+                        results=route.result_path()
+                        for image_folder in sorted((results/'Images').glob('*')):
+                            if (image_folder/'Input.png').is_file():
+                                make_preview(image_folder,results/'Visuals'/f'{image_folder.name}-Formulas.png')
+                    except Exception as exc:
+                        print('Formül önizlemeleri oluşturulamadı:', exc, flush=True)
+            except (Exception,KeyboardInterrupt) as e:print('Test durdu:',e,flush=True)
+            finally:trb.disabled=teb.disabled=False;lock_modules(False)
+    def on_train(_=None):
+        with tl:
+            clear_output(wait=True);trb.disabled=teb.disabled=True;lock_modules(True)
+            try:
+                drive_mount(save.value or (after.value and test_save.value))
+                args=['train','--dataset',str(folder(train.value)),'--output',str(route.weight_path()),*module_args()]
+                for k,w in nums.items():args+=['--'+k.replace('_','-'),str(w.value)]
+                for flag,val in [('resume',resume.value),('overwrite',overwrite.value),('backup',backup.value),('png',train_png.value)]:
+                    if val:args.append('--'+flag)
+                run(args)
+                if after.value:on_test()
+            except (Exception,KeyboardInterrupt) as e:print('Eğitim durdu:',e,flush=True)
+            finally:trb.disabled=teb.disabled=False;lock_modules(False)
+    trb.on_click(on_train);teb.on_click(on_test)
+    display(W.VBox([W.HTML('<h3>RetinexTapetumSequential — Sıralı Ortak Eğitim ve Test: L_rgb = L + T × (1 − L); L_t = L_rgb + Λ</h3>'),route.panel,
+      dataset_refresh,dataset_status,W.HTML('<h4>Bağımsız modüller (DecomNet her zaman açık)</h4>'),W.VBox(list(toggles.values())),W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
+      train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,W.VBox(list(m.values())),test_png,W.HBox([test_over,test_backup,test_save]),teb,el]))

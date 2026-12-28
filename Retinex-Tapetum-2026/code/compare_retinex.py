@@ -9,7 +9,7 @@ import json
 import math
 from pathlib import Path
 
-MODELS=('RetinexNet','RetinexNet-3C','RetinexNet-3C-Refinement','RetinexNet-Refinement')
+MODELS=('RetinexNet', 'RetinexNet-3C-Basic', 'RetinexNet-Refinement', 'RetinexNet-3C', 'Retinex-Tapetum-Basic', 'Retinex-Tapetum', 'Retinex-Tapetum-Basic-Sequence', 'Retinex-Tapetum-Sequence')
 
 def result_path(root, model, dataset, training=None):
     if model not in MODELS:
@@ -23,7 +23,12 @@ def result_path(root, model, dataset, training=None):
         if any(p in ('','.','..') or '/' in p or chr(92) in p for p in train_parts):raise ValueError('Invalid training dataset')
         path=base.joinpath('Cross-Dataset',*parts,'trained-on-'+'-'.join(train_parts))
     else:path=base.joinpath(*parts)
-    return path
+    flat=lambda x:x.replace(' / ','-')
+    canonical=(Path(root)/'resultcross'/model/flat(training)/flat(dataset) if training and training!=dataset else base/flat(dataset))
+    if model in ('RetinexNet-Refinement','RetinexNet-3C','Retinex-Tapetum','Retinex-Tapetum-Sequence'):canonical=canonical/'Enhanced'
+    if canonical.is_dir():return canonical
+    if path.is_dir():return path
+    return canonical
 
 def read_result(root, model, dataset, training=None):
     path=result_path(root,model,dataset,training)
@@ -74,10 +79,14 @@ def compare(root, dataset, models=MODELS, selected=None, training=None):
 STANDARD_PATH=Path(__file__).resolve().parents[1]/'application'/'comparison_standard.json'
 EXPORTS={
     'RetinexNet':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Enhanced'},
-    'RetinexNet-3C':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Enhanced'},
-    'RetinexNet-3C-Refinement':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Base','Refined':'Enhanced'},
+    'RetinexNet-3C-Basic':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Enhanced'},
+    'RetinexNet-3C':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Base','Refined':'Enhanced'},
     'RetinexNet-Refinement':{'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Base','Refined':'Enhanced'},
 }
+for _m in ('Retinex-Tapetum-Basic','Retinex-Tapetum-Basic-Sequence'):
+    EXPORTS[_m]={'Reflectance':'Reflectance','Illumination':'Illumination','Enhanced':'Enhanced','RGBAttentionMap':'RGBAttentionMap','DarknessGatedSpatialAmplificationMap':'DarknessGatedSpatialAmplificationMap'}
+for _m in ('Retinex-Tapetum','Retinex-Tapetum-Sequence'):
+    EXPORTS[_m]={**EXPORTS['Retinex-Tapetum-Basic'],'Enhanced':'Base','Refined':'Enhanced'}
 STAGES=('reflectance','illumination','enhancement','refinement')
 
 def selected_images(model, standard_path=STANDARD_PATH):
@@ -142,9 +151,9 @@ def show():
     blind=['LIME','DICM','MEF','NPE','VV']
     train=W.Dropdown(options=paired,value=paired[0],description='Training dataset',layout=W.Layout(width='95%'))
     test=W.Dropdown(options=paired+blind,value=paired[0],description='Test dataset',layout=W.Layout(width='95%'))
-    models={m:W.Checkbox(value=m!='RetinexNet-Refinement',description=m,indent=False) for m in MODELS}
+    models={m:W.Checkbox(value=True,description=m,indent=False) for m in MODELS}
     full=('psnr','ssim','lpips'); no_ref=('niqe','brisque','pi','loe')
-    other=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise','parameters','inference_ms','FPS')
+    other=('reflectance-noise','illumination-noise','enhanced-noise','parameters','inference_ms','FPS')
     checks={m:W.Checkbox(value=True,description=m,indent=False) for m in full+no_ref+other}
     save=W.Checkbox(value=True,description='Drive’a kaydet');overwrite=W.Checkbox(value=False,description='Üzerine yaz');backup=W.Checkbox(value=True,description='Eskisini yedekle')
     visual=W.Checkbox(value=True,description='Görsel karşılaştırma (kod standardı)',indent=False)
@@ -193,7 +202,7 @@ def show():
                 tmp.replace(out);print('Karşılaştırma kaydedildi:',out)
             except Exception as exc:print('Karşılaştırma durdu:',exc)
     run.on_click(action)
-    display(W.VBox([W.HTML('<h3>RetinexNet ve Refinement modelleri — Karşılaştırma</h3>'),train,test,W.VBox(list(models.values())),W.HTML('<b>Referanslı</b>'),W.HBox([checks[k] for k in full]),W.HTML('<b>Referanssız</b>'),W.HBox([checks[k] for k in no_ref]),W.HTML('<b>Gürültü ve performans</b>'),W.VBox([checks[k] for k in other]),visual,W.HBox([overwrite,backup,save]),run,log]))
+    display(W.VBox([W.HTML('<h3>Retinex-Tapetum — Sekiz modelin karşılaştırması</h3>'),train,test,W.VBox(list(models.values())),W.HTML('<b>Referanslı</b>'),W.HBox([checks[k] for k in full]),W.HTML('<b>Referanssız</b>'),W.HBox([checks[k] for k in no_ref]),W.HTML('<b>Gürültü ve performans</b>'),W.VBox([checks[k] for k in other]),visual,W.HBox([overwrite,backup,save]),run,log]))
 # END — Changed by Murat Delen
 
 def main():
