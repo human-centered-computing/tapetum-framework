@@ -43,9 +43,17 @@ LEGACY_INFERENCE_SOURCES = [('ba204b9284a32ebb1c305c8f4aef59917b1861c2',
    'losses.py': '50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6',
    'model.py': '343219529acd82db7f091465ee75d3ff9cdf11480a0a1c09ee55f30492009651',
    'workflow.py': 'c28a18b86765e7f4a92ef7e8bc459ed050d8aa3d41dc0890bce5fffd833b08bb'})]
+HF26_SOURCE={'model.py':'5cec59852a5e8f3499b26dfdab2e6dd52dafd4c1f2f54dc645776e639a77eabf',
+ 'joint_losses.py':'abf4f61b2ae97cfe972c05bdb098f9b5314106372e1607ee568e50fc916165a2',
+ 'losses.py':'50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6',
+ 'config.py':'d34010da6628b7ca63e438cb0dbae9736770e2f72b71cf41e52055fe3adde79d',
+ 'workflow.py':'27570d1118eef41888ac44f7edb4475890670eadac6ce53859b15fe186361683',
+ 'evaluate_metrics.py':'63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae'}
 def checkpoint_attention_hf(proto):
-    """Return True for current HF26, False for exact known width64-v5 sources."""
+    """Return True for historical HF26; False for exact current and historical 25-channel sources."""
     if proto['architecture']==RetinexTapetum.ARCHITECTURE and proto.get('loss_protocol')==LOSS_PROTOCOL and proto['sources']==sources():
+        return False
+    if proto['architecture']==RetinexTapetum.HF26_ARCHITECTURE and proto.get('loss_protocol')=='joint-rgb-tapetum-structure-chroma1-v2' and proto['sources']==HF26_SOURCE:
         return True
     if proto['architecture']==RetinexTapetum.LEGACY_ARCHITECTURE and any(proto.get('loss_protocol')==loss and proto['sources']==source for _,loss,source in LEGACY_INFERENCE_SOURCES):
         return False
@@ -157,7 +165,7 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
     n=max(1,round(len(ids)*.1));tr,va=ids[n:],ids[:n]
     if not tr:raise ValueError('Need at least two Train pairs')
     protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
-          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T 26->64->64->3; global context calculated before crop; signed Wiener HF at current crop resolution; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
+          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T 25->64->64->3; global context calculated before crop; signed Wiener HF only in Refinement; Tapetum edge-aware noise weight 0.05; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset.name)
     if out.exists() and not overwrite:
         if (out/'complete.json').is_file():raise FileExistsError('Completed checkpoint preserved; choose overwrite')
@@ -181,14 +189,14 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
     for epoch in range(first,epochs):
         model.train();scores=[];groups={}
         for x,y,context in batch(tr,batch_size,crop,seed,epoch,device):
-            opt.zero_grad(set_to_none=True);v=model(x,y,attention_context=context);loss,terms=joint_objective(v,x,y,model.tapetum_net,context);loss.backward()
+            opt.zero_grad(set_to_none=True);v=model(x,y,attention_context=context);loss,terms=joint_objective(v,x,y,model.tapetum_net,model.lambda_map_net,context);loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True);opt.step()
             scores.append(float(loss.detach()))
             for k,z in terms.items():groups.setdefault(k,[]).append(z)
         model.eval();vals=[]
         with torch.no_grad():
             for k,p,q in va:
-                x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context);loss,_=joint_objective(v,x,y,model.tapetum_net,context);vals.append(float(loss))
+                x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context);loss,_=joint_objective(v,x,y,model.tapetum_net,model.lambda_map_net,context);vals.append(float(loss))
         val=statistics.mean(vals);history.append(dict(epoch=epoch+1,train=statistics.mean(scores),validation=val,
                                                   losses={k:statistics.mean(v) for k,v in groups.items()}))
         improved=val<best;best=min(best,val)

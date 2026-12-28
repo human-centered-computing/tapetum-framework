@@ -181,5 +181,5 @@ def show(catalog=None):
       dataset_refresh,dataset_status,W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
       train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,checkpoint_picker,checkpoint_refresh,
       W.HTML('<b>Testte etkin ağlar (eğitim ağırlıkları değişmez)</b>'),W.VBox(list(net_checks.values())),
-      W.HTML('RGB Attention kapalı: T=1. Uzamsal güçlendirme tek başına kapalı: H=1, headroom; ikisi kapalı: L_t=L. Refinement kapalı: artık=0. Wiener High Frequency kapalı: v6 RGB Attention ve Refinement girdilerinde yüksek frekans=0 (tarihsel v5: yalnız Refinement). Her alt küme ayrı sonuç klasörüne kaydedilir.'),
+      W.HTML('RGB Attention kapalı: T=1. Uzamsal güçlendirme tek başına kapalı: H=1, headroom; ikisi kapalı: L_t=L. Refinement kapalı: artık=0. Wiener High Frequency kapalı: güncel T25 ve geçmiş v5 için yalnız Refinement girdisi sıfırlanır (tarihsel HF26: RGB Attention ve Refinement). Her alt küme ayrı sonuç klasörüne kaydedilir.'),
       W.VBox(list(m.values())),test_png,W.HTML('<b>Ara haritalar (varsayılan: hepsi seçili)</b>'),W.VBox(list(map_checks.values())),W.HBox([test_over,test_backup,test_save]),teb,el]))

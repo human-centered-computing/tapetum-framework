@@ -3,13 +3,14 @@ import torch
 import torch.nn.functional as F
 from losses import charbonnier_loss,ssim_loss,chroma_consistency_loss,illumination_smoothness_loss,rgb_to_luminance
 
-LOSS_PROTOCOL="joint-rgb-tapetum-structure-chroma1-v2"
+LOSS_PROTOCOL="joint-rgb-tapetum-structure-chroma1-edge-noise-v3"
 
 WEIGHTS={
  'Decomposition':{'recon_low':1.,'recon_high':1.,'cross_low':.001,'cross_high':.001,'smooth_low':.1,'smooth_high':.1,'reflectance':.01},
  'RGB':{'charbonnier':1.,'ssim':.35,'chroma':1.},
  'RGBTapetum':{'ssim':.65,'attention_target':1.,'lab_chroma':1.,'color_residual':.1,'multiscale_gradient':.2},
  'Spatial':{'luminance_charbonnier':1.,'luminance_ssim':.35,'illumination_smoothness':.06,'spatial_target':.5},
+ 'Tapetum':{'edge_aware_noise':.05},
  'Refinement':{'charbonnier':1.,'ssim':.35}
 }
 def gradient(x,direction):
@@ -115,7 +116,42 @@ def spatial_target_loss(out, normal):
     return ((out['spatial_strength']-target).square()*confidence).mean()
 
 
-def joint_objective(out,low,normal,tapetum_net,attention_context=None):
+def edge_aware_noise_loss(base,low,normal):
+    """Train-only paired target: match luminance high-pass in flat regions,
+    and signed luminance gradients around real scene edges. No test reference
+    is needed at inference. Detached masks use both low and normal images so
+    details invisible in dark input are not mislabeled as noise."""
+    def blur(t,k=5):
+        return F.avg_pool2d(F.pad(t,(k//2,)*4,mode='replicate'),k,stride=1)
+    def strength(t):
+        t=blur(t,3)
+        dx=F.pad(torch.diff(t,dim=-1).abs(),(0,1,0,0),mode='replicate')
+        dy=F.pad(torch.diff(t,dim=-2).abs(),(0,0,0,1),mode='replicate')
+        return blur(dx+dy,3)
+    def weighted(a,w):
+        return (a*w).sum()/w.sum().clamp_min(1e-8)
+    y=rgb_to_luminance(base)
+    with torch.no_grad():
+        ref=rgb_to_luminance(normal.detach())
+        inp=rgb_to_luminance(low.detach())
+        edge=torch.maximum(strength(ref),strength(inp))
+        flat=torch.exp(-(edge/.03).square())
+        detail=1-flat
+    hp=weighted(((y-blur(y))-(ref-blur(ref))).abs(),flat)
+    structure=.5*sum(weighted((torch.diff(y,dim=k)-torch.diff(ref,dim=k)).abs(),
+                       detail[...,1:] if k==-1 else detail[...,1:,:]) for k in (-1,-2))
+    return hp+structure
+
+def tapetum_noise_auxiliary(out,low,normal,tapetum_net,lambda_net,attention_context=None):
+    """Only T and H receive this new loss; decomposition and refiner are unchanged."""
+    r,l,d=(out[key].detach() for key in ('reflectance_low','illumination_low','dark_prior'))
+    x=low.detach()
+    ctx=attention_context.detach() if attention_context is not None else None
+    t=tapetum_net(x,l,r,d,ctx,frequency_high=out['frequency_high'].detach())
+    lam=lambda_net(l,d,x)
+    return edge_aware_noise_loss(r*(l+lam*t),x,normal.detach())
+
+def joint_objective(out,low,normal,tapetum_net,lambda_net,attention_context=None):
     r,l,rh,lh=(out[k] for k in ('reflectance_low','illumination_low','reflectance_high','illumination_high'))
     base=out['base_enhanced'];final=out['raw_enhanced']
     y,yn=rgb_to_luminance(base),rgb_to_luminance(normal)
@@ -126,6 +162,7 @@ def joint_objective(out,low,normal,tapetum_net,attention_context=None):
        'RGB':{'charbonnier':charbonnier_loss(base,normal),'ssim':ssim_loss(base,normal),'chroma':chroma_consistency_loss(base,normal)},
        'RGBTapetum':rgb_tapetum_auxiliary(out,low,normal,tapetum_net,attention_context),
        'Spatial':{'luminance_charbonnier':charbonnier_loss(y,yn),'luminance_ssim':ssim_loss(y,yn),'illumination_smoothness':illumination_smoothness_loss(out['illumination_t'],low),'spatial_target':spatial_target_loss(out,normal)},
+       'Tapetum':{'edge_aware_noise':tapetum_noise_auxiliary(out,low,normal,tapetum_net,lambda_net,attention_context)},
        'Refinement':{'charbonnier':charbonnier_loss(final,normal),'ssim':ssim_loss(final,normal)}
     }
     losses={name:sum(WEIGHTS[name][k]*v for k,v in group.items()) for name,group in terms.items()}

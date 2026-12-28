@@ -1,5 +1,8 @@
 # RetinexTapetum — Joint end-to-end model
 
+
+**Current noise-aware training (v7):** RGB attention returns to the 25-channel v5 layout (377,879 parameters). The existing signed Wiener detail is used only in Refinement. A paired edge-aware noise loss with weight 0.05, evaluated on the pre-refinement Base, compares luminance high-pass in flat regions and signed luminance gradients around edges. Detached decomposition/context and reference masks isolate this new auxiliary gradient to T and H. All previously used losses and weights stay the same. Exact historical HF26 and V5 checkpoints remain supported for inference only; no automatic migration.
+
 Independent successor, for controlled comparison with RetinexNet. All trainable networks start from scratch and use one PyTorch optimizer, without external pretrained model weights.
 
 ## Main changes

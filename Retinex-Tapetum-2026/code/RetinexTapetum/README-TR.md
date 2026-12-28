@@ -1,5 +1,8 @@
 # RetinexTapetum — Uçtan uca ortak eğitim
 
+
+**Güncel gürültü duyarlı eğitim (v7):** RGB Attention 25 kanallı v5 düzenine döner (377.879 parametre). İşaretli Wiener yüksek frekansı yalnız Refinement girdisinde kalır. Refinement öncesi Base üzerinde düz bölgelerde parlaklık yüksek geçiren bileşenini, kenarlarda işaretli gradyanı referansla eşleştiren kenar duyarlı gürültü kaybı eklenir (0,05). Yeni yardımcı kayıp yalnız T ve H’ye gradyan iletir; DecomNet ve Refinement etkilenmez. Önceki kayıplar ve katsayılar aynıdır. Tarihsel V5/HF26 checkpointleri yalnız doğrulanmış özgün protokolle test edilebilir.
+
 Özgün RetinexNet ile karşılaştırmak için yeni, bağımsız model. Önceden eğitilmiş başka model veya checkpoint gerektirmez. Eski tez modeli ayrı `Retinex-Tapetum` klasöründe korunur.
 
 ## Üç ana geliştirme

@@ -22,19 +22,44 @@ class Joint(unittest.TestCase):
         self.assertEqual(selected_intermediate_maps(checks),MAP_NAMES[1:])
         for check in checks.values():check.value=False
         self.assertEqual(selected_intermediate_maps(checks),())
+    def test_edge_aware_noise_gradient_and_target(self):
+        from joint_losses import edge_aware_noise_loss,tapetum_noise_auxiliary,WEIGHTS
+        torch.manual_seed(42)
+        y=torch.full((1,3,24,24),.4);y[:,:,:,12:]=.7
+        x=y*.1
+        noisy=y+.05*torch.randn_like(y)
+        self.assertEqual(float(edge_aware_noise_loss(y,x,y)),0.)
+        self.assertGreater(float(edge_aware_noise_loss(noisy,x,y)),0.)
+        self.assertGreater(float(edge_aware_noise_loss(torch.full_like(y,.55),x,y)),0.)
+        m=RetinexTapetum(base=8);o=m(x,y)
+        self.assertEqual(WEIGHTS['Tapetum']['edge_aware_noise'],.05)
+        loss=tapetum_noise_auxiliary(o,x,y,m.tapetum_net,m.lambda_map_net)
+        loss.backward()
+        for net in (m.tapetum_net,m.lambda_map_net):
+            self.assertTrue(any(p.grad is not None and p.grad.abs().sum()>0 for p in net.parameters()))
+        for net in (m.decom_net,m.refine_net):
+            self.assertTrue(all(p.grad is None for p in net.parameters()))
+        # 25-channel T, existing Wiener cue still reaches Refinement.
+        self.assertEqual(m.tapetum_net.net[0].in_channels,25)
+        seen=[]
+        hook=m.refine_net.register_forward_pre_hook(lambda _,args:seen.append(args[0][:,-1:].detach()))
+        try:o=m(x,y)
+        finally:hook.remove()
+        torch.testing.assert_close(seen[0],o['frequency_high'])
+
     def test_model(self):
         m=RetinexTapetum(base=8)
         self.assertEqual(tuple(m.decom_net.head.weight.shape),(64,3,9,9))
         self.assertEqual(len(m.decom_net.body),5)
         self.assertEqual(m.decom_net.out.out_channels,6)
         full=RetinexTapetum(base=64)
-        self.assertEqual(sum(p.numel() for p in full.parameters()),378455)
-        self.assertEqual(full.tapetum_net.net[0].in_channels,26)
+        self.assertEqual(sum(p.numel() for p in full.parameters()),377879)
+        self.assertEqual(full.tapetum_net.net[0].in_channels,25)
         self.assertEqual(full.tapetum_net.net[0].out_channels,64)
         self.assertEqual(full.tapetum_net.net[2].in_channels,64)
         self.assertEqual(full.tapetum_net.net[-1].out_channels,3)
         self.assertEqual(sum(p.numel() for p in full.lambda_map_net.parameters()),117825)
-        self.assertEqual(full.ARCHITECTURE,"joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-hf26-v6")
+        self.assertEqual(full.ARCHITECTURE,"joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-v5")
         x=torch.rand(2,3,17,19);y=torch.rand_like(x);o=m(x,y)
         self.assertTrue(torch.all(o['illumination_t']>=-1e-7))
         self.assertTrue(torch.all(o['illumination_t']<=1.0+1e-7))
@@ -47,7 +72,7 @@ class Joint(unittest.TestCase):
         torch.testing.assert_close(o['illumination_t'],l+h*torch.where(h<0,l.amin(1,keepdim=True),1-l.amax(1,keepdim=True))*t)
         self.assertTrue(torch.all((o['tapetum_attention']>=0)&(o['tapetum_attention']<=1)))
         self.assertEqual(o['enhanced'].shape,x.shape)
-        loss,terms=w.joint_objective(o,x,y,m.tapetum_net);loss.backward()
+        loss,terms=w.joint_objective(o,x,y,m.tapetum_net,m.lambda_map_net);loss.backward()
         self.assertIn("RGBTapetum",terms)
         for name in ('decom_net','tapetum_net','lambda_map_net','refine_net'):
             ps=list(getattr(m,name).parameters())
@@ -59,7 +84,7 @@ class Joint(unittest.TestCase):
         x=torch.rand(2,3,23,25);m=RetinexTapetum(base=8)
         c=TapetumAttention.global_features(x)
         self.assertEqual(tuple(c.shape),(2,9,1,1))
-        self.assertEqual(sum(p.numel() for p in m.tapetum_net.parameters()),52163)
+        self.assertEqual(sum(p.numel() for p in m.tapetum_net.parameters()),51587)
         learned=m(x,attention_context=c)
         torch.testing.assert_close(learned['tapetum_attention'],torch.full_like(x,.8))
         ones=m(x,attention_context=c,attention_mode='ones')
@@ -75,7 +100,7 @@ class Joint(unittest.TestCase):
         full=torch.rand(2,3,35,41)
         crop=full[:,:,5:28,7:32].contiguous()
         target=torch.rand_like(crop)
-        m=RetinexTapetum(base=8)
+        m=RetinexTapetum(base=8,attention_high_frequency=True)
         context=TapetumAttention.global_features(full)
         seen=[]
         hook=m.tapetum_net.net[0].register_forward_pre_hook(lambda _,args:seen.append(args[0].detach().clone()))
@@ -96,7 +121,7 @@ class Joint(unittest.TestCase):
             m.tapetum_net(crop,out['illumination_low'],out['reflectance_low'],out['dark_prior'],context)
         # The fresh initialized final layer is deliberately zero, so use controlled
         # nonzero weights to demonstrate sensitivity of the new channel itself.
-        att=TapetumAttention()
+        att=TapetumAttention(high_frequency=True)
         with torch.no_grad():
             for p in att.parameters():p.zero_()
             att.net[0].weight[0,25,1,1]=1.
@@ -109,11 +134,18 @@ class Joint(unittest.TestCase):
             self.assertTrue(torch.all(positive[:,0]>negative[:,0]))
             torch.testing.assert_close(positive[:,1:],negative[:,1:])
 
+    def test_historical_checkpoint_protocols(self):
+        self.assertTrue(w.checkpoint_attention_hf(dict(architecture=RetinexTapetum.HF26_ARCHITECTURE,loss_protocol='joint-rgb-tapetum-structure-chroma1-v2',sources=w.HF26_SOURCE)))
+        for _,loss,source in w.LEGACY_INFERENCE_SOURCES:
+            self.assertFalse(w.checkpoint_attention_hf(dict(architecture=RetinexTapetum.LEGACY_ARCHITECTURE,loss_protocol=loss,sources=source)))
+        self.assertFalse(w.checkpoint_attention_hf(dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=w.LOSS_PROTOCOL,sources=w.sources())))
+        with self.assertRaises(ValueError):
+            w.checkpoint_attention_hf(dict(architecture=RetinexTapetum.HF26_ARCHITECTURE,loss_protocol=w.LOSS_PROTOCOL,sources=w.HF26_SOURCE))
     def test_legacy_checkpoint_explicit_only(self):
         # Historical v5 state is constructible explicitly for a historical loader,
         # but cannot silently populate the v6 default 26-channel network.
         old=RetinexTapetum(base=64,attention_high_frequency=False)
-        new=RetinexTapetum(base=64)
+        new=RetinexTapetum(base=64,attention_high_frequency=True)
         self.assertEqual(old.ARCHITECTURE,old.LEGACY_ARCHITECTURE)
         self.assertEqual(old.tapetum_net.net[0].in_channels,25)
         self.assertEqual(sum(p.numel() for p in old.parameters()),377879)
@@ -135,15 +167,15 @@ class Joint(unittest.TestCase):
         from joint_losses import joint_objective,WEIGHTS,LOSS_PROTOCOL
         from losses import chroma_consistency_loss
         self.assertEqual(WEIGHTS['RGB']['chroma'],1.)
-        self.assertEqual(LOSS_PROTOCOL,'joint-rgb-tapetum-structure-chroma1-v2')
+        self.assertEqual(LOSS_PROTOCOL,'joint-rgb-tapetum-structure-chroma1-edge-noise-v3')
         torch.manual_seed(42);m=RetinexTapetum(base=8)
         x=torch.rand(1,3,16,16);y=torch.rand_like(x)
         out=m(x,y);param=m.tapetum_net.net[-1].weight
-        loss1,_=joint_objective(out,x,y,m.tapetum_net)
+        loss1,_=joint_objective(out,x,y,m.tapetum_net,m.lambda_map_net)
         grad1,=torch.autograd.grad(loss1,param,retain_graph=True)
         try:
             WEIGHTS['RGB']['chroma']=.12
-            loss0,_=joint_objective(out,x,y,m.tapetum_net)
+            loss0,_=joint_objective(out,x,y,m.tapetum_net,m.lambda_map_net)
             grad0,=torch.autograd.grad(loss0,param,retain_graph=True)
         finally:
             WEIGHTS['RGB']['chroma']=1.
@@ -274,7 +306,7 @@ class Joint(unittest.TestCase):
             self.assertIsNone(preview_bytes(p.with_name('missing.png'),args))
     def test_hf_switch_reaches_both_consumers(self):
         from inference_controls import infer,switches
-        m=RetinexTapetum().eval();x=torch.rand(1,3,24,24)
+        m=RetinexTapetum(attention_high_frequency=True).eval();x=torch.rand(1,3,24,24)
         seen_t=[];seen_ref=[]
         a=m.tapetum_net.net[0].register_forward_pre_hook(lambda _,args:seen_t.append(args[0][:,25:26].detach().clone()))
         b=m.refine_net.register_forward_pre_hook(lambda _,args:seen_ref.append(args[0][:,-1:].detach().clone()))
@@ -349,8 +381,8 @@ class Joint(unittest.TestCase):
             import json
             manifest=json.loads((weights/'complete.json').read_text());self.assertEqual(manifest['protocol']['loss_protocol'],w.LOSS_PROTOCOL);
             self.assertEqual(manifest['protocol']['architecture'],RetinexTapetum.ARCHITECTURE)
-            self.assertEqual(torch.load(weights/'best.pt',map_location='cpu',weights_only=True)['model']['tapetum_net.net.0.weight'].shape[1],26)
-            self.assertIn('RGBTapetum',manifest['history'][0]['losses']);self.assertTrue(list(weights.rglob('Preview.png')));self.assertTrue(list(weights.rglob('Preview-Formulas.png')))
+            self.assertEqual(torch.load(weights/'best.pt',map_location='cpu',weights_only=True)['model']['tapetum_net.net.0.weight'].shape[1],25)
+            self.assertIn('Tapetum',manifest['history'][0]['losses']);self.assertIn('RGBTapetum',manifest['history'][0]['losses']);self.assertTrue(list(weights.rglob('Preview.png')));self.assertTrue(list(weights.rglob('Preview-Formulas.png')))
             w.test(d,weights,results,True,('psnr','ssim','visual','performance'),png=True,device='cpu')
             self.assertTrue((results/'Images'/'0'/'RGBAttentionMap.png').is_file())
             self.assertTrue((results/'summary.csv').is_file())

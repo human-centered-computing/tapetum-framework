@@ -86,7 +86,7 @@ class DecomNet(nn.Module):
 
 class TapetumAttention(nn.Module):
     """Local RGB attention with full low-image context and signed Wiener detail."""
-    def __init__(self, high_frequency=True):
+    def __init__(self, high_frequency=False):
         super().__init__()
         self.high_frequency = high_frequency
         self.net = nn.Sequential(
@@ -229,12 +229,13 @@ class RetinexTapetum(nn.Module):
     """
 
     LEGACY_ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-v5"
-    ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-hf26-v6"
+    HF26_ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-hf26-v6"
+    ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-v5"
 
-    def __init__(self, base=64, attention_high_frequency=True):
+    def __init__(self, base=64, attention_high_frequency=False):
         super().__init__()
-        if not attention_high_frequency:
-            self.ARCHITECTURE = self.LEGACY_ARCHITECTURE
+        if attention_high_frequency:
+            self.ARCHITECTURE = self.HF26_ARCHITECTURE
         self.decom_net = DecomNet(in_ch=3, base=64)
         self.tapetum_net = TapetumAttention(high_frequency=attention_high_frequency)
         self.lambda_map_net = LambdaMap(in_ch=12, base=64)
