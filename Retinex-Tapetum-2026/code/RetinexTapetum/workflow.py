@@ -7,6 +7,7 @@ import torch
 from model import RetinexTapetum,TapetumAttention
 from joint_losses import joint_objective,WEIGHTS,LOSS_PROTOCOL
 import evaluate_metrics as ev
+from inference_controls import switches,subset_name,ablation_result_path,infer,bypass_notes,MAP_NAMES
 
 HERE=Path(__file__).resolve().parent
 MODEL='RetinexTapetum'
@@ -16,6 +17,14 @@ NOISE=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise')
 OPTIONS=FULL+BLIND+NOISE+('performance','visual')
 EVAL_PIN='c7cdef4a1ab0e470a675980b31d868dcb7a24aa6'
 SOURCE_FILES=('model.py','joint_losses.py','losses.py','config.py','workflow.py','evaluate_metrics.py')
+# Exact already-completed width64/chroma=1 training source (bd6b946).
+# Only test may accept this prior workflow digest; all other source hashes,
+# model architecture, loss protocol, manifest and checkpoint hash remain strict.
+PRIOR_INFERENCE_COMPATIBLE_WORKFLOW='2b75df4eeb30f0c0b4c88564a5cc14f3861b31f2f731c84886d4b4e7ac74a4e5'
+def compatible_test_sources(training_sources):
+    current=sources()
+    previous=current.copy();previous['workflow.py']=PRIOR_INFERENCE_COMPATIBLE_WORKFLOW
+    return training_sources==current or training_sources==previous
 def sha(p): return ev.sha(p)
 def atomic_json(p,x):
     t=p.with_suffix('.partial');t.write_text(json.dumps(x,indent=2,allow_nan=False));t.replace(p)
@@ -73,17 +82,20 @@ def center(p,q,crop,device):
     x,y=pair_read(p,q);h,w=x.shape[:2];n=min(crop,h,w);i=(h-n)//2;j=(w-n)//2
     return tensor(x[i:i+n,j:j+n][None],device),tensor(y[i:i+n,j:j+n][None],device),TapetumAttention.global_features(tensor(x[None],'cpu')).to(device)
 
-def export_pngs(folder,out,x,y,intermediate):
+def export_pngs(folder,out,x,y,intermediate,map_selection=None,raw_intermediates=False):
     folder.mkdir(parents=True,exist_ok=True)
     values={'Input':array(x)[0],'Enhanced':array(out['enhanced'])[0]}
     if y is not None:values['Normal']=array(y)[0]
+    raw_values={}
     if intermediate:
         mapping={'Reflectance':'reflectance_low','Illumination':'illumination_low','RelitIllumination':'illumination_t',
           'Base':'base_enhanced','RGBAttentionMap':'tapetum_attention','DarknessGatedSpatialAmplificationMap':'lambda_map',
           'DarknessPrior':'dark_prior','SpatialStrength':'spatial_strength','IlluminationHeadroom':'headroom','SelectedGate':'selected_gate','TapetumIncrement':'tapetum_increment','CleanReflectance':'clean_reflectance','CleanIllumination':'clean_illumination',
           'WienerHighFrequency':'frequency_high','Residual':'residual'}
         for name,key in mapping.items():
+            if map_selection is not None and name not in map_selection:continue
             v=array(out[key])[0]
+            raw_values[name]=v
             if name=='WienerHighFrequency':v=.5+v/2
             elif name=='Residual':v=.5+v/(2*.08)
             values[name]=v
@@ -94,8 +106,8 @@ def export_pngs(folder,out,x,y,intermediate):
         preview = (v + 1.0) / 2.0 if name in ('SpatialStrength','TapetumIncrement','DarknessGatedSpatialAmplificationMap') else v
         z=(np.clip(preview,0,1)*255).astype(np.uint8)
         Image.fromarray(z[...,0] if z.shape[-1]==1 else z).save(folder/(name+'.png'))
-        if intermediate and name in ('RGBAttentionMap','SpatialStrength','IlluminationHeadroom','SelectedGate','TapetumIncrement','DarknessGatedSpatialAmplificationMap','Illumination','RelitIllumination'):
-            np.save(folder/(name+'.npy'),v.astype(np.float32))
+        if intermediate and name in raw_values and (raw_intermediates or name in ('RGBAttentionMap','SpatialStrength','IlluminationHeadroom','SelectedGate','TapetumIncrement','DarknessGatedSpatialAmplificationMap','Illumination','RelitIllumination')):
+            np.save(folder/(name+'.npy'),raw_values[name].astype(np.float32))
     return list(values)
 
 def stamp():return time.strftime('%Y%m%d-%H%M%S')+f'-{time.time_ns()%1000000000:09d}'
@@ -192,14 +204,20 @@ def noise(x,mask):
     y=x@np.array([.299,.587,.114],dtype=np.float32) if x.shape[-1]==3 else x[...,0]
     local=uniform_filter(y,15,mode='constant')
     return float(100*np.sqrt(np.mean(((y-local)/np.maximum(local,.05))[mask]**2)))
-def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True,device='cuda'):
+def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True,device='cuda',
+         rgb_attention=True,spatial_amplification=True,refinement=True,wiener_high_frequency=True,maps=None):
+    selected=switches(rgb_attention,spatial_amplification,refinement,wiener_high_frequency)
+    if maps is not None and (set(maps)-set(MAP_NAMES)):raise ValueError('Unknown intermediate map')
+    subset=not all(selected.values())
+    out=ablation_result_path(out,selected)
+    print('Test networks:',subset_name(selected),'output:',out,flush=True)
     if set(metrics)-set(OPTIONS):raise ValueError('Unknown metric')
     metrics=tuple(k for k in metrics if paired or k not in FULL)
     if not metrics:raise ValueError('Select metrics')
     if device=='cuda' and not torch.cuda.is_available():raise RuntimeError('GPU required')
     if out.exists() and not overwrite:raise FileExistsError('Existing results preserved')
     done=json.loads((weights/'complete.json').read_text());proto=done['protocol']
-    if proto['architecture']!=RetinexTapetum.ARCHITECTURE or proto.get('loss_protocol')!=LOSS_PROTOCOL or proto['sources']!=sources() or sha(weights/'best.pt')!=done['best_sha']:raise ValueError('Checkpoint architecture, loss protocol, source or hash differs; use the exact training source for historical weights')
+    if proto['architecture']!=RetinexTapetum.ARCHITECTURE or proto.get('loss_protocol')!=LOSS_PROTOCOL or not compatible_test_sources(proto['sources']) or sha(weights/'best.pt')!=done['best_sha']:raise ValueError('Checkpoint architecture, loss protocol, source or hash differs; use the exact training source for historical weights')
     state=torch.load(weights/'best.pt',map_location=device,weights_only=True)
     if state['protocol']!=proto:raise ValueError('Checkpoint protocol differs')
     m=RetinexTapetum(base=proto['base']).to(device)
@@ -215,8 +233,10 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
             x=load(p);y=load(q) if q else None
             if y is not None and x.shape!=y.shape:raise ValueError('Pair shape differs')
             xx=tensor(x[None],device);yy=tensor(y[None],device) if q else None
-            m(xx);sync();t=time.perf_counter();v=m(xx);sync();ms=1000*(time.perf_counter()-t);timing.append(ms)
-            dest=stage/'Images'/k;names=export_pngs(dest,v,xx,yy,png)
+            infer(m,xx,selected);sync();t=time.perf_counter();v=infer(m,xx,selected);sync();ms=1000*(time.perf_counter()-t);timing.append(ms)
+            dest=stage/'Images'/k;names=export_pngs(dest,v,xx,yy,png,maps,raw_intermediates=subset or maps is not None)
+            if subset or maps is not None:
+                atomic_json(dest/'NetworkSwitches.json',dict(selected=selected,bypasses=bypass_notes(selected)))
             row={'image':k,**evm.score(ev.rgb(dest/'Enhanced.png'),ev.rgb(dest/'Input.png'),ev.rgb(dest/'Normal.png') if q else None)}
             mask=flat_mask(x) if set(metrics)&set(NOISE) else None
             for key,src in zip(NOISE,('reflectance_low','illumination_low','illumination_t','enhanced')):
@@ -224,17 +244,26 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
             if 'performance' in metrics:row['inference_ms']=ms
             rows.append(row);receipts.append(dict(image=k,low_sha256=sha(p),normal_sha256=sha(q) if q else None,enhanced_sha256=sha(dest/'Enhanced.png')))
             if 'visual' in metrics:
-                (stage/'Visuals').mkdir(exist_ok=True);ev.montage(stage/'Visuals'/(k+'.png'),[(n,dest/(n+'.png')) for n in names])
+                (stage/'Visuals').mkdir(exist_ok=True);ev.montage(stage/'Visuals'/(k+'.png'),[(n+(' ['+bypass_notes(selected)[n]+']' if n in bypass_notes(selected) else ''),dest/(n+'.png')) for n in names])
+                if subset and png:
+                    from map_preview import make_preview
+                    make_preview(dest,stage/'Visuals'/(k+'-Formulas.png'))
             print(f'Test {i}/{len(items)}: {k}',flush=True)
     summary={'images':len(rows),**{k:statistics.mean(r[k] for r in rows) for k in rows[0] if k!='image'}}
     summary['parameters']=sum(p.numel() for p in m.parameters())
     if 'performance' in metrics:summary['FPS']=1000*len(timing)/sum(timing)
     for name,data in [('per_image.csv',rows),('summary.csv',[summary])]:
         with (stage/name).open('w',newline='') as f:w=csv.DictWriter(f,fieldnames=list(data[0]));w.writeheader();w.writerows(data)
-    atomic_json(stage/'protocol.json',dict(source=proto['sources'],loss_protocol=proto['loss_protocol'],metric_source=EVAL_PIN,paired=paired,metrics=metrics,
+    result_protocol=dict(source=proto['sources'],loss_protocol=proto['loss_protocol'],metric_source=EVAL_PIN,paired=paired,metrics=metrics,
         metric_convention='RGB 8-bit exports; noise relative luminance RMS proxy on common input mask; no target in inference',
         model_training=proto,checkpoint_hashes={'best.pt':done['best_sha']},test=receipts,intermediate_png=png,
-        timing_protocol='One warmup then full model inference; batch 1; CUDA synchronized; no IO'))
+        timing_protocol='One warmup then model inference; batch 1; CUDA synchronized; no IO' if subset else 'One warmup then full model inference; batch 1; CUDA synchronized; no IO')
+    if subset or proto['sources']!=sources():
+        result_protocol['inference_source']=dict(sources(),**{'inference_controls.py':sha(HERE/'inference_controls.py')})
+    if maps is not None:result_protocol['intermediate_maps']=list(maps)
+    if subset:
+        result_protocol['inference_ablation']=dict(selected=selected,subset=subset_name(selected),bypasses=bypass_notes(selected),checkpoint_unchanged=True)
+    atomic_json(stage/'protocol.json',result_protocol)
     atomic_json(stage/'Hyperparameters.json',proto);atomic_json(stage/'complete.json',summary)
     promote(stage,out,backup);print('Test tamamlandı:',out,flush=True)
 
@@ -248,6 +277,7 @@ def main(argv=None):
     q=sub.add_parser('test')
     for name in ('dataset','weights','output'):q.add_argument('--'+name,type=Path,required=True)
     q.add_argument('--paired',action='store_true');q.add_argument('--metrics',nargs='+',choices=OPTIONS,required=True)
+    q.add_argument('--disable-rgb-attention',action='store_false',dest='rgb_attention');q.add_argument('--disable-spatial-amplification',action='store_false',dest='spatial_amplification');q.add_argument('--disable-refinement',action='store_false',dest='refinement');q.add_argument('--disable-wiener-high-frequency',action='store_false',dest='wiener_high_frequency');q.add_argument('--maps',nargs='*',choices=MAP_NAMES);
     q.add_argument('--png',action='store_true');q.add_argument('--overwrite',action='store_true');q.add_argument('--backup',action='store_true');q.add_argument('--device',default='cuda')
     a=vars(p.parse_args(argv));action=a.pop('action');a['out']=a.pop('output')
     (train if action=='train' else test)(**a)

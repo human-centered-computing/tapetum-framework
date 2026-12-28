@@ -2,7 +2,7 @@
 Does not modify model, checkpoint, metric inputs, or individual PNG/NPY files.
 """
 from pathlib import Path
-import argparse
+import argparse,json
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -32,11 +32,14 @@ def make_preview(folder, output=None):
     folder = Path(folder)
     output = Path(output) if output else folder / 'Preview-Formulas.png'
     raw={}
+    switch_file=folder/'NetworkSwitches.json'
+    switches=json.loads(switch_file.read_text()) if switch_file.is_file() else None
+    notes=switches['bypasses'] if switches else {}
     for name,_,_ in PANELS:
         path=folder/(name+'.npy')
         if path.is_file(): raw[name]=np.load(path,allow_pickle=False)
     # Infer legacy vs shared budget from saved Lambda shape, never relabel old results.
-    shared = 'DarknessGatedSpatialAmplificationMap' in raw and raw['DarknessGatedSpatialAmplificationMap'].shape[-1] == 1
+    shared = bool(switches) or ('DarknessGatedSpatialAmplificationMap' in raw and raw['DarknessGatedSpatialAmplificationMap'].shape[-1] == 1)
     if 'Illumination' in raw and 'SpatialStrength' in raw:
         L,H=raw['Illumination'],raw['SpatialStrength']
         lower,upper = (L.min(axis=-1,keepdims=True),1-L.max(axis=-1,keepdims=True)) if shared else (L,1-L)
@@ -50,7 +53,10 @@ def make_preview(folder, output=None):
     title = ImageFont.load_default(size=22)
     heading = ImageFont.load_default(size=16)
     font = ImageFont.load_default(size=14)
-    draw.text((16, 8), 'Retinex-Tapetum | L_t = L + Lambda * T', fill='#15243a', font=title)
+    heading_text='Retinex-Tapetum | L_t = L + Lambda * T'
+    if switches:
+        heading_text+=' | '+', '.join(label+' '+('ON' if switches['selected'][k] else 'OFF') for k,label in [('rgb_attention','T'),('spatial_amplification','H'),('refinement','Ref'),('wiener_high_frequency','HF')])
+    draw.text((16, 8),heading_text,fill='#15243a',font=title)
     rule = 'Lambda (1ch) = H * min_RGB(L) (H<0) or H * (1-max_RGB(L)) (H>=0)' if shared else 'Lambda = H * L (H<0) or H * (1-L) (H>=0)'
     draw.text((16, 42), rule + ' | signed: black negative, gray zero, white positive', fill='#15243a', font=font)
     checks=[]
@@ -70,7 +76,7 @@ def make_preview(folder, output=None):
         draw.text((x+13,y+10),label,fill='#15243a',font=heading)
         if not shared and name=='IlluminationHeadroom': formula='1 - L (RGB; brightening budget)'
         if not shared and name=='SelectedGate': formula='G = L if H<0, else 1-L'
-        draw.text((x+13,y+32),formula,fill='#334155',font=font)
+        draw.text((x+13,y+32),notes.get(name,formula),fill='#a14205' if name in notes else '#334155',font=font)
         if name=='SelectedGate':
             z=np.uint8(np.clip(raw[name],0,1)*255)
             im=Image.fromarray(z[...,0] if z.shape[-1]==1 else z).convert('RGB')

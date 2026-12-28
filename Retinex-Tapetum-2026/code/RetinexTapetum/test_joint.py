@@ -195,6 +195,41 @@ class Joint(unittest.TestCase):
             stage.rename(final)
             self.assertEqual(preview_bytes(p,args),b'valid image bytes')
             self.assertIsNone(preview_bytes(p.with_name('missing.png'),args))
+    def test_independent_inference_networks(self):
+        import itertools
+        from inference_controls import infer,switches,subset_name,ablation_result_path
+        torch.manual_seed(42);m=RetinexTapetum().eval()
+        x=torch.rand(1,3,24,24)
+        with torch.no_grad():original=m(x)
+        paths=set()
+        for combination in itertools.product((False,True),repeat=4):
+            selected=switches(*combination)
+            paths.add(ablation_result_path(Path('/tmp/results/LOL-v1'),selected))
+            calls={k:0 for k in ('tapetum_net','lambda_map_net','refine_net')}
+            def counter(k):
+                def hook(*_):calls[k]+=1
+                return hook
+            hooks=[getattr(m,k).register_forward_hook(counter(k)) for k in calls]
+            with torch.no_grad():o=infer(m,x,selected)
+            for h in hooks:h.remove()
+            self.assertEqual(tuple(calls.values()),tuple(int(v) for v in combination[:3]))
+            self.assertEqual(o['lambda_map'].shape,(1,1,24,24))
+            self.assertEqual(o['tapetum_attention'].shape,(1,3,24,24))
+            torch.testing.assert_close(o['illumination_t'],o['illumination_low']+o['lambda_map']*o['tapetum_attention'])
+            self.assertTrue(torch.all((o['illumination_t']>=-1e-7)&(o['illumination_t']<=1+1e-7)))
+            if not combination[0]:torch.testing.assert_close(o['tapetum_attention'],torch.ones_like(o['tapetum_attention']))
+            if not combination[1]:
+                value=1 if combination[0] else 0
+                torch.testing.assert_close(o['spatial_strength'],torch.full_like(o['spatial_strength'],value))
+            if not combination[2]:torch.testing.assert_close(o['residual'],torch.zeros_like(o['residual']))
+            if not combination[3]:torch.testing.assert_close(o['frequency_high'],torch.zeros_like(o['frequency_high']))
+            if not any(combination):torch.testing.assert_close(o['enhanced'],original['reflectance_low']*original['illumination_low'],rtol=0,atol=0)
+            if all(combination):
+                self.assertEqual(set(o),set(original))
+                for k in o:torch.testing.assert_close(o[k],original[k],rtol=0,atol=0)
+        self.assertEqual(len(paths),16)
+        self.assertIn(Path('/tmp/results/LOL-v1'),paths)
+
     def test_train_test_png(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);d=p/'dataset'
@@ -217,6 +252,27 @@ class Joint(unittest.TestCase):
             self.assertEqual(np.load(results/'Images'/'0'/'DarknessGatedSpatialAmplificationMap.npy').shape,(24,24,1))
             self.assertEqual(np.load(results/'Images'/'0'/'SelectedGate.npy').shape,(24,24,1))
             w.test(d,weights,p/'no_intermediates',True,('psnr',),png=False,device='cpu')
+            prior_sha=w.sha(weights/'best.pt')
+            import itertools,json
+            from inference_controls import switches,ablation_result_path
+            for flags in itertools.product((False,True),repeat=4):
+                if all(flags):continue
+                selected=switches(*flags)
+                w.test(d,weights,results,True,('psnr','ssim','visual'),png=True,device='cpu',**selected)
+                subset=ablation_result_path(results,selected)
+                self.assertTrue((subset/'Images'/'0'/'RGBAttentionMap.png').is_file())
+                self.assertTrue((subset/'Visuals'/'0-Formulas.png').is_file())
+                self.assertEqual(json.loads((subset/'protocol.json').read_text())['inference_ablation']['selected'],selected)
+                self.assertEqual(w.sha(weights/'best.pt'),prior_sha)
+            self.assertNotIn('inference_ablation',json.loads((results/'protocol.json').read_text()))
+            selected=switches(False,True,True,False)
+            custom=p/'selected_maps'
+            w.test(d,weights,custom,True,('psnr','visual'),png=True,device='cpu',maps=['WienerHighFrequency','Residual'],**selected)
+            sub=ablation_result_path(custom,selected)/'Images'/'0'
+            self.assertTrue((sub/'WienerHighFrequency.png').is_file())
+            self.assertEqual(float(np.abs(np.load(sub/'WienerHighFrequency.npy')).sum()),0.)
+            self.assertTrue((sub/'Residual.npy').is_file());self.assertFalse((sub/'Reflectance.png').exists())
+            self.assertTrue((sub/'Enhanced.png').exists())
             self.assertFalse((p/'no_intermediates'/'Images'/'0'/'RGBAttentionMap.png').exists())
             self.assertTrue((p/'no_intermediates'/'Images'/'0'/'Enhanced.png').is_file())
             with self.assertRaises(FileExistsError):w.train(d,weights,epochs=1,batch_size=2,crop=16,base=8,device='cpu')

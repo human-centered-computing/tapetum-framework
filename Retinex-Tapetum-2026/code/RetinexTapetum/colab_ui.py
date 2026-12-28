@@ -11,6 +11,7 @@ MODEL='RetinexTapetum'
 FULL=('psnr','ssim','lpips')
 METRICS=FULL+('niqe','brisque','pi','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','performance','visual')
 from dataset_registry import options, register
+from inference_controls import switches,subset_name,ablation_result_path,MAP_NAMES
 
 def catalog_modes(catalog=None, datasets_root=None):
     return options(datasets_root if datasets_root is not None else ROOT/'datasets')[2]
@@ -47,6 +48,10 @@ def show(catalog=None):
     after=W.Checkbox(description='Eğitimden sonra test',value=True)
     train_png=W.Checkbox(description='Eğitimde ara katmanları PNG olarak kaydet ve göster',value=False,layout=W.Layout(width='95%'))
     test_png=W.Checkbox(description='Testte tüm ara katmanları PNG olarak kaydet',value=True,layout=W.Layout(width='95%'))
+    net_checks={k:W.Checkbox(description=label,value=True,indent=False,layout=W.Layout(width='auto')) for k,label in (
+        ('rgb_attention','RGB Attention'),('spatial_amplification','Uzamsal güçlendirme'),('refinement','Residual Refinement'),('wiener_high_frequency','Wiener High Frequency'))}
+    map_picker=W.SelectMultiple(description='Ara haritalar',options=MAP_NAMES,value=MAP_NAMES,rows=7,layout=W.Layout(width='95%'))
+    test_png.observe(lambda c:setattr(map_picker,'disabled',not c['new']),names='value')
     m={k:W.Checkbox(description=k,value=True,indent=False) for k in METRICS};remember={k:True for k in FULL}
     route=Routing(W,MODEL,train,test,save,test_save,ROOT,DRIVE)
     trb=W.Button(description='Eğitimi başlat',button_style='success');teb=W.Button(description='Testi başlat',button_style='info');tl=W.Output();el=W.Output()
@@ -108,14 +113,21 @@ def show(catalog=None):
                 if not selected:raise ValueError('En az bir metrik seçin.')
                 deps(selected)
                 canonical=(DRIVE if save.value else ROOT).joinpath('models',MODEL,*train.value.split(' / '),'checkpoints')
-                args=['test','--dataset',str(folder(test.value)),'--weights',str(route.evaluation_weights(canonical)),'--output',str(route.result_path()),'--metrics',*selected]
+                nets=switches(**{k:v.value for k,v in net_checks.items()})
+                dest=route.result_path()
+                actual_result=ablation_result_path(dest,nets)
+                print('Test ağları:',subset_name(nets),'| sonuç:',actual_result,flush=True)
+                args=['test','--dataset',str(folder(test.value)),'--weights',str(route.evaluation_weights(canonical)),'--output',str(dest),'--metrics',*selected]
+                for flag,key in [('--disable-rgb-attention','rgb_attention'),('--disable-spatial-amplification','spatial_amplification'),('--disable-refinement','refinement'),('--disable-wiener-high-frequency','wiener_high_frequency')]:
+                    if not nets[key]:args.append(flag)
+                if test_png.value and set(map_picker.value)!=set(MAP_NAMES):args+=['--maps',*map_picker.value]
                 for flag,val in [('paired',modes[test.value]),('png',test_png.value),('overwrite',test_over.value),('backup',test_backup.value)]:
                     if val:args.append('--'+flag)
                 run(args)
                 if test_png.value and m['visual'].value:
                     try:
                         from map_preview import make_preview
-                        results=route.result_path()
+                        results=actual_result
                         for image_folder in sorted((results/'Images').glob('*')):
                             if (image_folder/'Input.png').is_file():
                                 make_preview(image_folder,results/'Visuals'/f'{image_folder.name}-Formulas.png')
@@ -139,4 +151,7 @@ def show(catalog=None):
     trb.on_click(on_train);teb.on_click(on_test)
     display(W.VBox([W.HTML('<h3>RetinexTapetum — Ortak Eğitim ve Test: L_t = L + Λ × T</h3>'),route.panel,
       dataset_refresh,dataset_status,W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
-      train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,W.VBox(list(m.values())),test_png,W.HBox([test_over,test_backup,test_save]),teb,el]))
+      train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,
+      W.HTML('<b>Testte etkin ağlar (eğitim ağırlıkları değişmez)</b>'),W.VBox(list(net_checks.values())),
+      W.HTML('RGB Attention kapalı: T=1. Uzamsal güçlendirme tek başına kapalı: H=1, headroom; ikisi kapalı: L_t=L. Refinement kapalı: artık=0. Wiener High Frequency kapalı: refinement girdisindeki yüksek frekans=0. Her alt küme ayrı sonuç klasörüne kaydedilir.'),
+      W.VBox(list(m.values())),test_png,map_picker,W.HBox([test_over,test_backup,test_save]),teb,el]))

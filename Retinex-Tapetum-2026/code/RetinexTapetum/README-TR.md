@@ -121,3 +121,9 @@ H, G, Λ: 1 kanal; T, ΔL, Lₜ: 3 kanal. G= min_RGB(L) (H<0), aksi halde 1−ma
 ### Kontrast zenginleştirilmiş uzamsal H (v4)
 
 Tarihsel V4 H: 12→48→48→48→48→1; 3×3 (dilation 1, 2, 4, 1), 1×1, LeakyReLU 0.1, tanh. Girdiler RGB L, D, log-L, iki yerel kontrast, kenar, normalize log-L ve düşük ışıklı X'in log-parlaklığı/iki yerel kontrastıdır. Hepsi düşük ışık girdisinden türetilir; fiziksel L, tek kanallı G/Λ, RGB T ve ortak kayıp aynıdır. R/L/T sabit, Refinement kapalı pilotta aday doğrulama ile seçildi; 15 LOL-v1 testinde H std 0.00886→0.02796, PSNR 18.2818→18.3033, SSIM 0.75541→0.75469. Bu, birleşik tam kalite artışı kanıtı değildir; aynı protokolle yeniden eğitim gerekir. Mimari kimliği eski checkpointleri kabul etmez.
+
+## Sabit ağırlıklarla ağ seçimli test
+
+Mevcut test panelinde RGB Attention (T), uzamsal güçlendirme (H), Residual Refinement ve Wiener High Frequency bağımsız olarak seçilebilir. Dördü varsayılan olarak açık; tümü açık olduğunda özgün model ileri geçişi aynıdır. DecomNet her zaman çalışır, eğitim/optimizer kullanılmaz ve checkpoint değişmez. T kapalıysa T=1; H kapalı fakat T açıksa H=+1 ve ortak headroom; ikisi de kapalıysa H=0 ve Lₜ=L. Refinement kapalıysa artık=0. Wiener High Frequency kapalıysa refinement girdisindeki yüksek frekans sıfırlanır; Refinement kapalıyken Wiener seçimi yalnız ara haritayı etkiler. Dördü de kapalıysa çıktı R×L'dir.
+
+Her ablasyon ayrı kardeş `-Ablation-T{0|1}-H{0|1}-R{0|1}-W{0|1}` klasöründe, seçilen ağlar, kapatma tanımları, checkpoint karması ve çıkarım kaynağı kaydedilir. Ara haritalar varsayılan açık; istenen haritalar tek tek seçilebilir. Girdi, eşleşmiş referans ve Enhanced daima kaydedilir. Ablasyonda veya özel harita seçiminde ara haritalar PNG ve ham NPY olarak kaydedilir; kapalı ağların sabit haritaları açıkça etiketlenir. `bd6b946` ile eğitilmiş width64/kroma=1 checkpoint yalnız tam kaynak karmaları eşleşirse testte kullanılabilir; eğitimden devam etme uyumluluğu gevşetilmez.
