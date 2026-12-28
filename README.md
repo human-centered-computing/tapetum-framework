@@ -1,5 +1,9 @@
 # Tapetum Framework
 
+**Retinex-Tapetum 2026 — Turkish research notebook:**
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/human-centered-computing/tapetum-framework/blob/main/Retinex-Tapetum-2026/Retinex_Tapetum_2026_tr.ipynb)
+
 [English](README.md) · [Türkçe](README.tr.md) · [Deutsch](README.de.md) · [العربية](README.ar.md)
 
 **Human-Centered AI · Interpretable Intermediate Representations · Auditable Experimental Protocols**
