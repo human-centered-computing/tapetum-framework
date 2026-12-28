@@ -10,7 +10,7 @@ from model import RetinexTapetum,CNN64Refinement
 from joint_losses import joint_objective,WEIGHTS
 from losses import charbonnier_loss,ssim_loss
 from refinement_experiment import objective as refinement_objective
-from workflow import pairs,fingerprint,batch,load,tensor,array,sources,atomic_json
+from workflow import pairs,fingerprint,batch,load,tensor,array,sources,atomic_json,atomic_pt
 from evaluate_metrics import MetricEngine
 
 STAGES=('structure','perceptual','psnr')
@@ -34,7 +34,7 @@ def score(metrics,stage,guards):
     if 'lpips' in guards and metrics['lpips']>guards['lpips']:return -1e6
     return {'structure':lambda:metrics['ssim'],'perceptual':lambda:-metrics['lpips'],'psnr':lambda:metrics['psnr']}[stage]()
 
-def trial_train(profile,phase,stage,train,val,epochs,device,engine,trial,guards,eval_every,checkpoint=None):
+def trial_train(profile,phase,stage,train,val,epochs,device,engine,trial,guards,eval_every,checkpoint=None,export_checkpoint=None,checkpoint_protocol=None):
     defaults=profile['defaults'];torch.manual_seed(defaults['seed'])
     model=RetinexTapetum(base=defaults['base']).to(device)
     model.refine_net.alpha=defaults['refinement_alpha']
@@ -81,7 +81,10 @@ def trial_train(profile,phase,stage,train,val,epochs,device,engine,trial,guards,
                     rows.append(engine.score(pred,x,y))
             metrics={k:statistics.mean(row[k] for row in rows) for k in rows[0]}
             value=score(metrics,stage,guards)
-            if value>best_value:best_value,best_metrics,best_epoch=value,metrics,epoch+1
+            if value>best_value:
+                best_value,best_metrics,best_epoch=value,metrics,epoch+1
+                if export_checkpoint is not None:
+                    atomic_pt(Path(export_checkpoint),dict(phase=phase,model=model.state_dict(),protocol=checkpoint_protocol,epoch=epoch+1,validation=metrics))
             trial.report(value,epoch+1)
             trial.set_user_attr('validation',best_metrics);trial.set_user_attr('best_epoch',best_epoch)
             print(f'{phase}/{stage} trial {trial.number} epoch {epoch+1}/{epochs}: {metrics}',flush=True)
@@ -93,15 +96,63 @@ def trial_train(profile,phase,stage,train,val,epochs,device,engine,trial,guards,
     finally:
         WEIGHTS.clear();WEIGHTS.update(saved)
 
-def optimize(dataset,out,*,phase='base',stage='all',profile='default',trials=12,epochs=25,eval_every=5,device='cuda',checkpoint=None,start=False,publish_profile=False,profile_dir=None):
+def publish_selected(dataset,selected,profile_dir=None):
+    target=Path(profile_dir or CONFIG_DIR)/('config-'+dataset_key(dataset_label(dataset))+'.py')
+    target.parent.mkdir(parents=True,exist_ok=True)
+    if target.exists():
+        import time
+        backup=target.with_suffix('.py.backup-'+str(time.time_ns()));backup.write_bytes(target.read_bytes())
+    tmp=target.with_suffix('.partial')
+    tmp.write_text('PROFILE = '+pprint.pformat(dict(status='optuna-validation-selected',defaults=selected['defaults'],weights=selected['weights'],search=selected['domains']),sort_dicts=True)+'\n')
+    tmp.replace(target);print('Profile saved:',target,flush=True)
+    return target
+
+def fit_search_base(dataset,out,profile,epochs,eval_every,device):
+    # Only the inner Train split fits this artifact. The validation holdout never
+    # enters gradient updates; the official Test folder is not accessed at all.
+    train,val=split_train(dataset,42)
+    protocol=dict(train=fingerprint(train),validation=fingerprint(val),profile=profile,
+                  epochs=epochs,eval_every=eval_every,selection='train_only_hpo_base',sources=sources(),
+                  hpo_sha=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
+    token=hashlib.sha256(json.dumps(protocol,sort_keys=True).encode()).hexdigest()[:12]
+    root=Path(out)/('search-base-'+token);root.mkdir(parents=True,exist_ok=True)
+    checkpoint=root/'search-base-best.pt';receipt=root/'complete.json'
+    if receipt.is_file() and checkpoint.is_file():
+        record=json.loads(receipt.read_text())
+        if record==dict(protocol=protocol,sha256=hashlib.sha256(checkpoint.read_bytes()).hexdigest()):return checkpoint
+        raise ValueError('Search Base receipt differs')
+    class FixedTrial:
+        number=0
+        def report(self,*a):pass
+        def set_user_attr(self,*a):pass
+        def should_prune(self):return False
+    print(f'HPO-only Base: {len(train)} fit / {len(val)} inner validation; official Test untouched',flush=True)
+    trial_train(profile,'base','psnr',train,val,epochs,device,MetricEngine(['ssim','psnr','lpips'],device),FixedTrial(),{},eval_every,
+                export_checkpoint=checkpoint,checkpoint_protocol=protocol)
+    if not checkpoint.is_file():raise RuntimeError('Search-only Base checkpoint not saved')
+    atomic_json(receipt,dict(protocol=protocol,sha256=hashlib.sha256(checkpoint.read_bytes()).hexdigest()))
+    return checkpoint
+
+def optimize(dataset,out,*,phase='all',stage='all',profile='default',trials=12,epochs=100,eval_every=5,device='cuda',checkpoint=None,start=False,publish_profile=False,profile_dir=None,initial_override=None):
     if not start:raise ValueError('Explicit --start required; no search started.')
     import optuna
     if min(trials,epochs,eval_every)<1:raise ValueError('Positive search settings required')
-    if phase=='refinement' and checkpoint is None:raise ValueError('Frozen Base checkpoint required.')
     dataset=Path(dataset);out=Path(out);out.mkdir(parents=True,exist_ok=True)
-    initial=load_profile(profile,dataset_label(dataset),profile_dir)
+    initial=copy.deepcopy(initial_override) if initial_override is not None else load_profile(profile,dataset_label(dataset),profile_dir)
+    if phase=='all':
+        if stage!='all':raise ValueError('Combined search runs all objective stages.')
+        base_profile=optimize(dataset,out,phase='base',stage='all',trials=trials,epochs=epochs,eval_every=eval_every,device=device,start=True,initial_override=initial)
+        search_base=fit_search_base(dataset,out,base_profile,epochs,eval_every,device)
+        selected=optimize(dataset,out,phase='refinement',stage='all',trials=trials,epochs=epochs,eval_every=eval_every,device=device,checkpoint=search_base,start=True,initial_override=base_profile)
+        if publish_profile:publish_selected(dataset,selected,profile_dir)
+        return selected
+    if phase=='refinement' and checkpoint is None:
+        # A full-Train benchmark Base cannot be used for HPO validation.
+        checkpoint=fit_search_base(dataset,out,initial,epochs,eval_every,device)
     train,val=split_train(dataset,initial['defaults']['seed'])
     split=dict(train=fingerprint(train),validation=fingerprint(val))
+    if set(split['train']) & set(split['validation']):raise ValueError('Inner split overlap')
+    print(f'Optuna {phase}: {len(train)} Train fit + {len(val)} Train validation; official Test excluded',flush=True)
     if phase=='refinement':
         frozen=torch.load(checkpoint,map_location='cpu',weights_only=True)['protocol']
         if frozen.get('train')!=split['train'] or frozen.get('validation')!=split['validation']:raise ValueError('Frozen Base Train/validation split differs')
@@ -154,19 +205,13 @@ def optimize(dataset,out,*,phase='base',stage='all',profile='default',trials=12,
     atomic_json(root/'selected.json',dict(profile=selected,guards=guards,stage=stage))
     if publish_profile:
         if stage not in ('all','psnr'):raise ValueError('Publication only after all three search stages.')
-        target=Path(profile_dir or CONFIG_DIR)/('config-'+dataset_key(dataset_label(dataset))+'.py')
-        target.parent.mkdir(parents=True,exist_ok=True)
-        if target.exists():
-            import time
-            backup=target.with_suffix('.py.backup-'+str(time.time_ns()));backup.write_bytes(target.read_bytes())
-        tmp=target.with_suffix('.partial');tmp.write_text('PROFILE = '+pprint.pformat(dict(status='optuna-validation-selected',defaults=selected['defaults'],weights=selected['weights'],search=selected['domains']),sort_dicts=True)+'\n')
-        tmp.replace(target);print('Profile saved:',target,flush=True)
+        publish_selected(dataset,selected,profile_dir)
     return selected
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--dataset',type=Path,required=True);p.add_argument('--out',type=Path,required=True)
-    p.add_argument('--phase',choices=('base','refinement'),default='base');p.add_argument('--stage',choices=('all',*STAGES),default='all')
+    p.add_argument('--phase',choices=('all','base','refinement'),default='all');p.add_argument('--stage',choices=('all',*STAGES),default='all')
     p.add_argument('--profile',default='default');p.add_argument('--trials',type=int,default=HPO_DEFAULTS['trials']);p.add_argument('--epochs',type=int,default=HPO_DEFAULTS['epochs']);p.add_argument('--eval-every',type=int,default=HPO_DEFAULTS['eval_every'])
     p.add_argument('--device',default='cuda');p.add_argument('--checkpoint',type=Path);p.add_argument('--start',action='store_true');p.add_argument('--publish-profile',action='store_true');p.add_argument('--profile-dir',type=Path)
     optimize(**vars(p.parse_args()))

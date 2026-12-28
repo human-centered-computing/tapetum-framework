@@ -90,7 +90,7 @@ HPO_SPACES={
   'structure':{'Refinement.ssim':(.2,2.,True)},
   'perceptual':{'Refinement.edge_aware_noise':(.1,2.,True)},
   'psnr':{'Refinement.charbonnier':(.5,2.,True),'refinement_lr':(.00003,.001,True),'refinement_grad_clip':(.5,3.,True)}}}
-HPO_DEFAULTS=dict(trials=12,epochs=25,eval_every=5,ssim_tolerance=.005,lpips_tolerance=.005)
+HPO_DEFAULTS=dict(trials=12,epochs=100,eval_every=5,ssim_tolerance=.005,lpips_tolerance=.005)
 
 # Dataset profiles are data-only files; no arbitrary Python is executed.
 from pathlib import Path
