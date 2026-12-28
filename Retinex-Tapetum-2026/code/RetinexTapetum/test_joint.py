@@ -8,6 +8,20 @@ import workflow as w
 from model import RetinexTapetum
 class Joint(unittest.TestCase):
     def setUp(self):torch.set_num_threads(1)
+    def test_intermediate_map_checkboxes(self):
+        from colab_ui import intermediate_map_checks,selected_intermediate_maps,MAP_NAMES
+        from types import SimpleNamespace
+        class FakeWidgets:
+            @staticmethod
+            def Layout(**kwargs):return kwargs
+            @staticmethod
+            def Checkbox(**kwargs):return SimpleNamespace(**kwargs)
+        checks=intermediate_map_checks(FakeWidgets)
+        self.assertEqual(selected_intermediate_maps(checks),MAP_NAMES)
+        checks[MAP_NAMES[0]].value=False
+        self.assertEqual(selected_intermediate_maps(checks),MAP_NAMES[1:])
+        for check in checks.values():check.value=False
+        self.assertEqual(selected_intermediate_maps(checks),())
     def test_model(self):
         m=RetinexTapetum(base=8)
         self.assertEqual(tuple(m.decom_net.head.weight.shape),(64,3,9,9))

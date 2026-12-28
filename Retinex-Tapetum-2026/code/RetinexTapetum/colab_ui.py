@@ -28,6 +28,12 @@ def preview_bytes(file,args):
         except OSError:pass
     return None
 
+def intermediate_map_checks(W):
+    return {name:W.Checkbox(description=name,value=True,indent=False,layout=W.Layout(width='auto')) for name in MAP_NAMES}
+
+def selected_intermediate_maps(checks):
+    return tuple(name for name in MAP_NAMES if checks[name].value)
+
 def show(catalog=None):
     import ipywidgets as W
     from IPython.display import display,clear_output,Image
@@ -50,8 +56,10 @@ def show(catalog=None):
     test_png=W.Checkbox(description='Testte tüm ara katmanları PNG olarak kaydet',value=True,layout=W.Layout(width='95%'))
     net_checks={k:W.Checkbox(description=label,value=True,indent=False,layout=W.Layout(width='auto')) for k,label in (
         ('rgb_attention','RGB Attention'),('spatial_amplification','Uzamsal güçlendirme'),('refinement','Residual Refinement'),('wiener_high_frequency','Wiener High Frequency'))}
-    map_picker=W.SelectMultiple(description='Ara haritalar',options=MAP_NAMES,value=MAP_NAMES,rows=7,layout=W.Layout(width='95%'))
-    test_png.observe(lambda c:setattr(map_picker,'disabled',not c['new']),names='value')
+    map_checks=intermediate_map_checks(W)
+    def toggle_maps(c):
+        for checkbox in map_checks.values():checkbox.disabled=not c['new']
+    test_png.observe(toggle_maps,names='value')
     checkpoint_picker=W.Dropdown(description='Test ağırlığı',options=[('Güncel checkpoint','')],value='',layout=W.Layout(width='95%'))
     checkpoint_refresh=W.Button(description='Yedek checkpointleri yenile',icon='refresh')
     m={k:W.Checkbox(description=k,value=True,indent=False) for k in METRICS};remember={k:True for k in FULL}
@@ -137,7 +145,8 @@ def show(catalog=None):
                 args=['test','--dataset',str(folder(test.value)),'--weights',str(test_weights),'--output',str(dest),'--metrics',*selected]
                 for flag,key in [('--disable-rgb-attention','rgb_attention'),('--disable-spatial-amplification','spatial_amplification'),('--disable-refinement','refinement'),('--disable-wiener-high-frequency','wiener_high_frequency')]:
                     if not nets[key]:args.append(flag)
-                if test_png.value and set(map_picker.value)!=set(MAP_NAMES):args+=['--maps',*map_picker.value]
+                maps=selected_intermediate_maps(map_checks)
+                if test_png.value and maps!=MAP_NAMES:args+=['--maps',*maps]
                 for flag,val in [('paired',modes[test.value]),('png',test_png.value),('overwrite',test_over.value),('backup',test_backup.value)]:
                     if val:args.append('--'+flag)
                 run(args)
@@ -173,4 +182,4 @@ def show(catalog=None):
       train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,checkpoint_picker,checkpoint_refresh,
       W.HTML('<b>Testte etkin ağlar (eğitim ağırlıkları değişmez)</b>'),W.VBox(list(net_checks.values())),
       W.HTML('RGB Attention kapalı: T=1. Uzamsal güçlendirme tek başına kapalı: H=1, headroom; ikisi kapalı: L_t=L. Refinement kapalı: artık=0. Wiener High Frequency kapalı: v6 RGB Attention ve Refinement girdilerinde yüksek frekans=0 (tarihsel v5: yalnız Refinement). Her alt küme ayrı sonuç klasörüne kaydedilir.'),
-      W.VBox(list(m.values())),test_png,map_picker,W.HBox([test_over,test_backup,test_save]),teb,el]))
+      W.VBox(list(m.values())),test_png,W.HTML('<b>Ara haritalar (varsayılan: hepsi seçili)</b>'),W.VBox(list(map_checks.values())),W.HBox([test_over,test_backup,test_save]),teb,el]))
