@@ -5,7 +5,7 @@
 ## Üç ana geliştirme
 
 1. **RetinexNet-3C ayrıştırması:** R ve L üçer kanaldır. Maksimum RGB yardımcı girişini kaldırdık; yalnız RGB giriş, 64 özellik, 9×9 ilk konvolüsyon, beş 3×3 ara konvolüsyon, tek 6 kanallı çıkış ve sigmoid. [DecomNet](model.py).
-2. **Tapetum:** RelightNet yerine RGB dikkat (sigmoid, [0,1]) ve işaretli uzamsal güçlendirme (tanh, [−1,1]). Her renk kanalı ve piksel için D=1−L; H<0 ise Λ=H×L, H≥0 ise Λ=H×D. Yeni aydınlatma L'=L+Λ×T. Aydınlatma hem azaltılabilir hem artırılabilir; sonuç [0,1] aralığında kalır.
+2. **Tapetum:** RelightNet yerine RGB dikkat (sigmoid, [0,1]) ve işaretli uzamsal güçlendirme (tanh, [−1,1]). Her pikselde H, G ve Λ tek kanallıdır: H<0 için G=min_RGB(L), H≥0 için G=1−max_RGB(L); Λ=H×G. Ortak güvenli pay tüm RGB kanallarını sınırlar; renk seçiciliğini T sağlar. Yeni aydınlatma L'=L+Λ×T. Aydınlatma hem azaltılabilir hem artırılabilir; sonuç [0,1] aralığında kalır.
 3. **Wiener rehberli ayrıntı:** R ve L ayrı ayrı kanal bazlı yerel Wiener süzgecinden geçer; temiz R×L parlaklığının yerel ortalaması çıkarılarak işaretli yüksek frekans haritası üretilir. Orijinal 13 kanallı Refinement ağı bu haritayı diğer 12 girişle alır; ±0.08 sınırlı RGB artık düzeltmesi yapar. Wiener filtresi sabit işlemdir, eğitilen ağ değildir.
 
 [model.py](model.py) bütün mimariyi doğrudan içerir; çalışma anında yama ya da dış model indirme yoktur. Dört ağın tamamı aynı PyTorch geri yayılımında eğitilir.
@@ -107,4 +107,7 @@ Uzamsal H haritası piksel başına tek kanallıdır; pozitif veya negatif değe
 
 ## Uzamsal H CNN güncellemesi
 
-LambdaMap artık 4→32→32→1 (3×3, genişletilmiş 3×3 dilation=2, 1×1, LeakyReLU 0.1, Tanh) yapısını kullanır. Λ=H×G, G=L (H<0), G=1−L (H≥0), Lₜ=L+Λ×T değişmedi. Eğitimde R/L/T sabit varsayılan imzalı en küçük kareler H hedefi, Spatial kaybına 0.5 ağırlıkla eklenir; hedef ayrık ve güven ağırlıklıdır. RGB Attention ağı ve hedefi değiştirilmedi. T=1, Refinement kapalı bağımsız pilotta 15 LOL-v1 testinde 8.7228→17.6635 PSNR, 0.5533→0.7029 SSIM, H uzamsal std 0.00409→0.08349; birleşik ağın yeniden eğitimi gereklidir.
+Önceki üç kanallı Λ pilotunda LambdaMap 4→32→32→1 (3×3, genişletilmiş 3×3 dilation=2, 1×1, LeakyReLU 0.1, Tanh) yapısını kullanır. Λ=H×G, G=L (H<0), G=1−L (H≥0), Lₜ=L+Λ×T değişmedi. Eğitimde R/L/T sabit varsayılan imzalı en küçük kareler H hedefi, Spatial kaybına 0.5 ağırlıkla eklenir; hedef ayrık ve güven ağırlıklıdır. RGB Attention ağı ve hedefi değiştirilmedi. T=1, Refinement kapalı bağımsız pilotta 15 LOL-v1 testinde 8.7228→17.6635 PSNR, 0.5533→0.7029 SSIM, H uzamsal std 0.00409→0.08349; birleşik ağın yeniden eğitimi gereklidir.
+
+### Tek kanallı uzamsal güçlendirme (v3)
+H, G, Λ: 1 kanal; T, ΔL, Lₜ: 3 kanal. G= min_RGB(L) (H<0), aksi halde 1−max_RGB(L). Lₜ=L+Λ×T. H hedefi aynı tek kanallı kapı üzerinden hesaplanır. T ağı ve refinement parametreleri değişmez; Λ refinement girdisinde yalnızca üç kez kopyalanır. Önceki üç kanallı Λ deneyleri yeni sürümle karıştırılmamalıdır.

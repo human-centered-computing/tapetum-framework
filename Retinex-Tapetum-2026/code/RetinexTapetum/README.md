@@ -5,7 +5,7 @@ Independent successor, for controlled comparison with RetinexNet. All trainable 
 ## Main changes
 
 1. Three-channel reflectance and illumination; RetinexNet-3C decomposition topology with the max-RGB auxiliary input omitted (RGB → 64 features, 9×9 head, five 3×3 layers, one six-channel output).
-2. Replace RelightNet with RGB attention (sigmoid, [0,1]) and signed spatial strength (tanh, [-1,1]). For each channel and pixel, D=1−L, Λ=H×L if H<0, otherwise Λ=H×D. The enhanced illumination is L'=L+Λ×T. This allows darkening and brightening while keeping L' in [0,1].
+2. Replace RelightNet with RGB attention (sigmoid, [0,1]) and signed spatial strength (tanh, [-1,1]). For each pixel, H, G and Λ are single-channel: G=min_RGB(L) if H<0, otherwise G=1−max_RGB(L); Λ=H×G. This conservative shared budget prevents any RGB channel exceeding its bounds, while T supplies color-specific weighting. The enhanced illumination is L'=L+Λ×T. This allows darkening and brightening while keeping L' in [0,1].
 3. Channelwise Wiener filtering of R and L, followed by signed high-frequency extraction and the existing 13-input-channel residual refiner, bounded at ±0.08.
 
 [model.py](model.py) contains all model components directly. [joint_losses.py](joint_losses.py) defines the shared optimization objective, with explicit weights and no stage freezing. See the [Turkish README](README-TR.md) for the complete per-loss explanation.
@@ -79,7 +79,7 @@ The spatial strength H has one channel per pixel; its positive or negative value
 
 ## Global RGB attention update (2026-12-28)
 
-The current TapetumAttention uses 25→32→32→3 channels, 3×3, 3×3 and 1×1 convolutions, LeakyReLU(0.1), sigmoid, and 16,579 trainable parameters. Full low-image context is computed before crop; inference derives it from the input. RGB loss adds 0.10 MSE(T, T*), where T* is the detached clipped feasible target. H/G and the product L+Λ×T are preserved. The 15-image exploratory pilot used frozen R/L/H/refinement; this integrated joint training is not the same experiment and has no full-training result yet. The architecture ID is new; historical checkpoint protocols are rejected.
+The current TapetumAttention uses 25→32→32→3 channels, 3×3, 3×3 and 1×1 convolutions, LeakyReLU(0.1), sigmoid, and 16,579 trainable parameters. Full low-image context is computed before crop; inference derives it from the input. RGB loss adds 0.10 MSE(T, T*), where T* is the detached clipped feasible target. The product L+Λ×T is preserved; the newer shared-budget variant uses a single-channel G and Λ. The 15-image exploratory pilot used frozen R/L/H/refinement; this integrated joint training is not the same experiment and has no full-training result yet. The architecture ID is new; historical checkpoint protocols are rejected.
 
 - Formula-labelled four-column previews: `map_preview.py` creates `Preview-Formulas.png` from existing PNG/NPY without altering model outputs. It labels H, 1−L, signed gate G, Λ=H×G, T, Λ×T, and Lₜ=L+Λ×T; raw NPY formula residual and min/max/std are shown. Run `python map_preview.py /path/to/TrainingVisuals` to render existing results.
 

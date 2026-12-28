@@ -38,7 +38,9 @@ def spatial_target_loss(out, normal):
     with torch.no_grad():
         r,l,t=(out[k] for k in ('reflectance_low','illumination_low','tapetum_attention'))
         diff=normal-r*l
-        a,b=r*(1-l)*t,r*l*t
+        lower=l.amin(dim=1,keepdim=True)
+        upper=1-l.amax(dim=1,keepdim=True)
+        a,b=r*upper*t,r*lower*t
         ap,bp=a.square().sum(1,keepdim=True),b.square().sum(1,keepdim=True)
         hp=((a*diff).sum(1,keepdim=True)/(ap+1e-8)).clamp(0,1)
         hn=((b*diff).sum(1,keepdim=True)/(bp+1e-8)).clamp(-1,0)

@@ -117,6 +117,11 @@ class TapetumAttention(nn.Module):
         return torch.sigmoid(self.net(features))
 
 
+def spatial_budgets(L):
+    """Shared signed RGB-safe budgets: every channel must remain in [0,1]."""
+    return L.amin(dim=1, keepdim=True), 1.0 - L.amax(dim=1, keepdim=True)
+
+
 class LambdaMap(nn.Module):
     """One signed spatial coefficient per pixel; tested 4→32→32→1 CNN."""
     def __init__(self, in_ch=4, base=32):
@@ -136,9 +141,10 @@ class LambdaMap(nn.Module):
 
     def forward(self, L, dark_prior, return_maps=False):
         H = self.net(torch.cat([L, dark_prior], dim=1))
-        D = 1.0 - L
-        spatial = torch.where(H < 0, H * L, H * D)
-        return (spatial, H, D) if return_maps else spatial
+        lower, headroom = spatial_budgets(L)
+        G = torch.where(H < 0, lower, headroom)
+        spatial = H * G
+        return (spatial, H, headroom) if return_maps else spatial
 
 
 class ColorRefinement(nn.Module):
@@ -196,7 +202,7 @@ class RetinexTapetum(nn.Module):
         5. Reconstruct base image R_low * L_t and refine it with a small residual.
     """
 
-    ARCHITECTURE = "joint-3c-rgb-wiener-signed-spatial-cnn-h-global-attention-v2"
+    ARCHITECTURE = "joint-3c-rgb-wiener-single-lambda-global-attention-v3"
 
     def __init__(self, base=64):
         super().__init__()
@@ -233,7 +239,7 @@ class RetinexTapetum(nn.Module):
         base_enh = R_low * L_t
 
         # Final residual correction restores small color/detail errors.
-        refine_input = torch.cat([low, base_enh, T, lambda_map, y_high], dim=1)
+        refine_input = torch.cat([low, base_enh, T, lambda_map.expand_as(T), y_high], dim=1)
         residual = self.refine_net(refine_input)
         enhanced = torch.clamp(base_enh + residual, 0.0, 1.0)
 
@@ -254,6 +260,7 @@ class RetinexTapetum(nn.Module):
             "lambda_map": lambda_map,
             "spatial_strength": H,
             "headroom": D,
+            "selected_gate": torch.where(H < 0, L_low.amin(dim=1, keepdim=True), D),
             "tapetum_increment": tapetum,
             "lambda": lambda_map.mean(),
         }

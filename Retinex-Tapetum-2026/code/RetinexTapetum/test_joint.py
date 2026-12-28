@@ -18,9 +18,11 @@ class Joint(unittest.TestCase):
         self.assertTrue(torch.all(o['illumination_t']<=1.0+1e-7))
         l,h,t=o['illumination_low'],o['spatial_strength'],o['tapetum_attention']
         self.assertEqual(tuple(h.shape),(2,1,17,19))
-        self.assertEqual(tuple(o['lambda_map'].shape),(2,3,17,19))
+        self.assertEqual(tuple(o['lambda_map'].shape),(2,1,17,19))
+        self.assertEqual(tuple(o['selected_gate'].shape),(2,1,17,19))
+        self.assertEqual(tuple(o['headroom'].shape),(2,1,17,19))
         self.assertTrue(torch.all((h>=-1)&(h<=1)))
-        torch.testing.assert_close(o['illumination_t'],l+torch.where(h<0,l*h,(1-l)*h)*t)
+        torch.testing.assert_close(o['illumination_t'],l+h*torch.where(h<0,l.amin(1,keepdim=True),1-l.amax(1,keepdim=True))*t)
         self.assertTrue(torch.all((o['tapetum_attention']>=0)&(o['tapetum_attention']<=1)))
         self.assertEqual(o['enhanced'].shape,x.shape)
         loss,terms=w.joint_objective(o,x,y);loss.backward()
@@ -58,13 +60,25 @@ class Joint(unittest.TestCase):
         for h in (-1., -.5, 0., .5, 1.):
             layer.net=Constant(h)
             spatial,strength,budget=layer(l,d,return_maps=True)
-            expected=h*l if h<0 else h*(1-l)
+            expected=h*l.amin(1,keepdim=True) if h<0 else h*(1-l.amax(1,keepdim=True))
             torch.testing.assert_close(spatial,expected)
             for t in (0., .5, 1.):
                 lt=l+spatial*t
                 self.assertTrue(torch.all((lt>=-1e-7)&(lt<=1+1e-7)))
                 if t==1 and h==-1:torch.testing.assert_close(lt,torch.zeros_like(l))
                 if t==1 and h==1:torch.testing.assert_close(lt,torch.ones_like(l))
+    def test_shared_budget_unequal_rgb(self):
+        from model import LambdaMap
+        class Signed(torch.nn.Module):
+            def forward(self,x):
+                return x[:, :1]*0 + torch.tensor([-1.,1.]).view(1,1,1,2)
+        L=torch.tensor([.1,.8,.4,.6,.7,.2]).view(1,3,1,2)
+        layer=LambdaMap();layer.net=Signed()
+        lam,h,headroom=layer(L,1-L.mean(1,keepdim=True),True)
+        torch.testing.assert_close(lam,torch.tensor([-.1,.2]).view(1,1,1,2))
+        self.assertTrue(torch.all((L+lam>=-1e-7)&(L+lam<=1+1e-7)))
+        self.assertEqual(lam.shape,(1,1,1,2))
+
     def test_direct_spatial_target(self):
         from model import LambdaMap
         from joint_losses import spatial_target_loss
@@ -76,7 +90,7 @@ class Joint(unittest.TestCase):
         l=torch.full_like(r,.4)
         t=torch.full_like(r,.75)
         h=torch.tensor([[-.6,.0,.5],[-.2,.7,1.]]).view(1,1,2,3)
-        normal=r*(l+torch.where(h<0,h*l,h*(1-l))*t)
+        normal=r*(l+h*torch.where(h<0,l.amin(1,keepdim=True),1-l.amax(1,keepdim=True))*t)
         h=h.clone().requires_grad_()
         out=dict(reflectance_low=r,illumination_low=l,tapetum_attention=t,spatial_strength=h)
         self.assertLess(float(spatial_target_loss(out,normal)),1e-10)
@@ -100,7 +114,8 @@ class Joint(unittest.TestCase):
             self.assertTrue((results/'Images'/'0'/'RGBAttentionMap.png').is_file())
             self.assertTrue((results/'summary.csv').is_file())
             self.assertEqual(np.load(results/'Images'/'0'/'SpatialStrength.npy').shape,(24,24,1))
-            self.assertEqual(np.load(results/'Images'/'0'/'DarknessGatedSpatialAmplificationMap.npy').shape,(24,24,3))
+            self.assertEqual(np.load(results/'Images'/'0'/'DarknessGatedSpatialAmplificationMap.npy').shape,(24,24,1))
+            self.assertEqual(np.load(results/'Images'/'0'/'SelectedGate.npy').shape,(24,24,1))
             w.test(d,weights,p/'no_intermediates',True,('psnr',),png=False,device='cpu')
             self.assertFalse((p/'no_intermediates'/'Images'/'0'/'RGBAttentionMap.png').exists())
             self.assertTrue((p/'no_intermediates'/'Images'/'0'/'Enhanced.png').is_file())

@@ -14,8 +14,8 @@ PANELS = (
     ('Illumination', 'Illumination (L)', 'DecomNet: RGB illumination'),
     ('DarknessPrior', 'Darkness Prior (D)', 'D = 1 - luminance(L)'),
     ('SpatialStrength', 'Amplification Network Output (H)', 'H = tanh(F_Lambda([L, D]))'),
-    ('IlluminationHeadroom', 'Illumination Headroom', '1 - L (RGB; brightening budget)'),
-    ('SelectedGate', 'Selected Gate (G)', 'G = L if H<0, else 1-L'),
+    ('IlluminationHeadroom', 'Illumination Headroom', '1 - max_RGB(L) (shared budget)'),
+    ('SelectedGate', 'Selected Gate (G)', 'G = min(L) if H<0, else 1-max(L)'),
     ('DarknessGatedSpatialAmplificationMap', 'Darkness-Gated Spatial Map', 'Lambda = H * G'),
     ('RGBAttentionMap', 'RGB Attention Map (T)', 'T = sigmoid(F_T(features_25))'),
     ('TapetumIncrement', 'Tapetum Increment', 'Delta L = Lambda * T'),
@@ -35,9 +35,12 @@ def make_preview(folder, output=None):
     for name,_,_ in PANELS:
         path=folder/(name+'.npy')
         if path.is_file(): raw[name]=np.load(path,allow_pickle=False)
+    # Infer legacy vs shared budget from saved Lambda shape, never relabel old results.
+    shared = 'DarknessGatedSpatialAmplificationMap' in raw and raw['DarknessGatedSpatialAmplificationMap'].shape[-1] == 1
     if 'Illumination' in raw and 'SpatialStrength' in raw:
         L,H=raw['Illumination'],raw['SpatialStrength']
-        raw['SelectedGate']=np.where(H<0,L,1-L)
+        lower,upper = (L.min(axis=-1,keepdims=True),1-L.max(axis=-1,keepdims=True)) if shared else (L,1-L)
+        if 'SelectedGate' not in raw: raw['SelectedGate']=np.where(H<0,lower,upper)
     panels = [p for p in PANELS if (folder / (p[0]+'.png')).is_file() or p[0]=='SelectedGate' and p[0] in raw]
     if not panels:
         raise ValueError(f'No saved maps: {folder}')
@@ -48,7 +51,8 @@ def make_preview(folder, output=None):
     heading = ImageFont.load_default(size=16)
     font = ImageFont.load_default(size=14)
     draw.text((16, 8), 'Retinex-Tapetum | L_t = L + Lambda * T', fill='#15243a', font=title)
-    draw.text((16, 42), 'Lambda = H * L (H < 0) or H * (1 - L) (H >= 0) | signed maps: black = negative, gray = zero, white = positive', fill='#15243a', font=font)
+    rule = 'Lambda (1ch) = H * min_RGB(L) (H<0) or H * (1-max_RGB(L)) (H>=0)' if shared else 'Lambda = H * L (H<0) or H * (1-L) (H>=0)'
+    draw.text((16, 42), rule + ' | signed: black negative, gray zero, white positive', fill='#15243a', font=font)
     checks=[]
     for result,needed,calc in [
         ('DarknessGatedSpatialAmplificationMap',('SpatialStrength','SelectedGate'),lambda h,g:h*g),
@@ -64,9 +68,12 @@ def make_preview(folder, output=None):
         x, y = (i%cols)*width, 100+(i//cols)*height
         draw.rounded_rectangle((x+5,y+3,x+width-5,y+height-4),radius=7,fill='white',outline='#cbd5e1')
         draw.text((x+13,y+10),label,fill='#15243a',font=heading)
+        if not shared and name=='IlluminationHeadroom': formula='1 - L (RGB; brightening budget)'
+        if not shared and name=='SelectedGate': formula='G = L if H<0, else 1-L'
         draw.text((x+13,y+32),formula,fill='#334155',font=font)
         if name=='SelectedGate':
-            im=Image.fromarray(np.uint8(np.clip(raw[name],0,1)*255)).convert('RGB')
+            z=np.uint8(np.clip(raw[name],0,1)*255)
+            im=Image.fromarray(z[...,0] if z.shape[-1]==1 else z).convert('RGB')
         else:
             with Image.open(folder/(name+'.png')) as saved:
                 im=saved.convert('RGB')

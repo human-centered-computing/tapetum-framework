@@ -80,7 +80,7 @@ def export_pngs(folder,out,x,y,intermediate):
     if intermediate:
         mapping={'Reflectance':'reflectance_low','Illumination':'illumination_low','RelitIllumination':'illumination_t',
           'Base':'base_enhanced','RGBAttentionMap':'tapetum_attention','DarknessGatedSpatialAmplificationMap':'lambda_map',
-          'DarknessPrior':'dark_prior','SpatialStrength':'spatial_strength','IlluminationHeadroom':'headroom','TapetumIncrement':'tapetum_increment','CleanReflectance':'clean_reflectance','CleanIllumination':'clean_illumination',
+          'DarknessPrior':'dark_prior','SpatialStrength':'spatial_strength','IlluminationHeadroom':'headroom','SelectedGate':'selected_gate','TapetumIncrement':'tapetum_increment','CleanReflectance':'clean_reflectance','CleanIllumination':'clean_illumination',
           'WienerHighFrequency':'frequency_high','Residual':'residual'}
         for name,key in mapping.items():
             v=array(out[key])[0]
@@ -94,7 +94,7 @@ def export_pngs(folder,out,x,y,intermediate):
         preview = (v + 1.0) / 2.0 if name in ('SpatialStrength','TapetumIncrement','DarknessGatedSpatialAmplificationMap') else v
         z=(np.clip(preview,0,1)*255).astype(np.uint8)
         Image.fromarray(z[...,0] if z.shape[-1]==1 else z).save(folder/(name+'.png'))
-        if intermediate and name in ('RGBAttentionMap','SpatialStrength','IlluminationHeadroom','TapetumIncrement','DarknessGatedSpatialAmplificationMap','Illumination','RelitIllumination'):
+        if intermediate and name in ('RGBAttentionMap','SpatialStrength','IlluminationHeadroom','SelectedGate','TapetumIncrement','DarknessGatedSpatialAmplificationMap','Illumination','RelitIllumination'):
             np.save(folder/(name+'.npy'),v.astype(np.float32))
     return list(values)
 
@@ -120,7 +120,7 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
     n=max(1,round(len(ids)*.1));tr,va=ids[n:],ids[:n]
     if not tr:raise ValueError('Need at least two Train pairs')
     protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
-          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*where(H<0,H*L,H*(1-L)); H is one spatial channel; T global context calculated before crop; H 4->32->32->1 dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
+          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T global context calculated before crop; H 4->32->32->1 dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset.name)
     if out.exists() and not overwrite:
         if (out/'complete.json').is_file():raise FileExistsError('Completed checkpoint preserved; choose overwrite')
