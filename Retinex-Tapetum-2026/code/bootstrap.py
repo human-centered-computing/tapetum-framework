@@ -19,7 +19,7 @@ def load(revision,manifest_sha,root='/content/Retinex-Tapetum-2026'):
         (Path(root)/folder).mkdir(parents=True,exist_ok=True)
     # Fixed development standard, intentionally separate from editable defaults.
     standard=Path(root)/'application'/'comparison_standard.json'
-    standard_sha='a0a7bd8a1e462352ada5b420e87f1745c9a43895fa07b4e527a34e4ae8a158d0'
+    standard_sha='696064b0ebc90e137c6a9404e53bdbfbbe45e72eb368cf749d89435f7b9ed38d'
     if not standard.is_file() or hashlib.sha256(standard.read_bytes()).hexdigest()!=standard_sha:
         with urllib.request.urlopen(REPO+revision+'/Retinex-Tapetum-2026/application/comparison_standard.json',timeout=60) as stream:payload=stream.read()
         if hashlib.sha256(payload).hexdigest()!=standard_sha:raise ValueError('Comparison standard SHA mismatch')

@@ -1,0 +1,2 @@
+upstream_model.py -text whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof
+utils.py -text whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof

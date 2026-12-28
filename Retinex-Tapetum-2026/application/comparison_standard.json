@@ -13,7 +13,7 @@
       },
       "refinement": {}
     },
-    "RetinexNet-3C": {
+    "RetinexNet-3C-Basic": {
       "reflectance": {
         "Reflectance": true
       },
@@ -25,7 +25,7 @@
       },
       "refinement": {}
     },
-    "RetinexNet-3C-Refinement": {
+    "RetinexNet-Refinement": {
       "reflectance": {
         "Reflectance": true
       },
@@ -39,7 +39,21 @@
         "Refined": true
       }
     },
-    "RetinexNet-3C-Refinement-Tapetum": {
+    "RetinexNet-3C": {
+      "reflectance": {
+        "Reflectance": true
+      },
+      "illumination": {
+        "Illumination": true
+      },
+      "enhancement": {
+        "Enhanced": true
+      },
+      "refinement": {
+        "Refined": true
+      }
+    },
+    "Retinex-Tapetum-Basic": {
       "reflectance": {
         "Reflectance": true
       },
@@ -49,17 +63,11 @@
       "enhancement": {
         "Enhanced": true,
         "components": {
-          "RGB": {
-            "RGBAttentionMap": true
-          },
-          "Spatial": {
-            "DarknessGatedSpatialAmplificationMap": true
-          }
+          "RGBAttentionMap": true,
+          "DarknessGatedSpatialAmplificationMap": true
         }
       },
-      "refinement": {
-        "Refined": true
-      }
+      "refinement": {}
     },
     "Retinex-Tapetum": {
       "reflectance": {
@@ -79,7 +87,7 @@
         "Refined": true
       }
     },
-    "RetinexNet-Refinement": {
+    "Retinex-Tapetum-Basic-Sequence": {
       "reflectance": {
         "Reflectance": true
       },
@@ -87,7 +95,27 @@
         "Illumination": true
       },
       "enhancement": {
-        "Enhanced": true
+        "Enhanced": true,
+        "components": {
+          "RGBAttentionMap": true,
+          "DarknessGatedSpatialAmplificationMap": true
+        }
+      },
+      "refinement": {}
+    },
+    "Retinex-Tapetum-Sequence": {
+      "reflectance": {
+        "Reflectance": true
+      },
+      "illumination": {
+        "Illumination": true
+      },
+      "enhancement": {
+        "Enhanced": true,
+        "components": {
+          "RGBAttentionMap": true,
+          "DarknessGatedSpatialAmplificationMap": true
+        }
       },
       "refinement": {
         "Refined": true

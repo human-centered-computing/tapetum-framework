@@ -1,0 +1,78 @@
+# RetinexTapetum — Joint end-to-end model
+
+Independent successor, for controlled comparison with RetinexNet. All trainable networks start from scratch and use one PyTorch optimizer, without external pretrained model weights.
+
+## Main changes
+
+1. Three-channel reflectance and illumination; RetinexNet-3C decomposition topology with the max-RGB auxiliary input omitted (RGB → 64 features, 9×9 head, five 3×3 layers, one six-channel output).
+2. Replace RelightNet with RGB attention (sigmoid, [0,1]) and signed spatial strength (tanh, [-1,1]). For each channel and pixel, D=1−L, Λ=H×L if H<0, otherwise Λ=H×D. The enhanced illumination is L'=L+Λ×T. This allows darkening and brightening while keeping L' in [0,1].
+3. Channelwise Wiener filtering of R and L, followed by signed high-frequency extraction and the existing 13-input-channel residual refiner, bounded at ±0.08.
+
+[model.py](model.py) contains all model components directly. [joint_losses.py](joint_losses.py) defines the shared optimization objective, with explicit weights and no stage freezing. See the [Turkish README](README-TR.md) for the complete per-loss explanation.
+
+| Group | Terms and coefficients |
+|---|---|
+| Decomposition | Low/high reconstruction 1 each, mutual low/high 0.001 each, illumination smoothness low/high 0.1 each, reflectance consistency 0.01 |
+| RGB | Charbonnier 1, SSIM 0.35, chroma 0.12 |
+| Spatial | Luminance Charbonnier 1, luminance SSIM 0.35, illumination smoothness 0.06 |
+| Refinement | Charbonnier 1, SSIM 0.35 |
+
+One Adam optimizer, default LR 0.0001, gradient clipping 1.0. No adversarial discriminator and no LPIPS training loss; LPIPS is a selectable test metric.
+
+[workflow.py](workflow.py) trains and evaluates independently, with protocol-checked checkpoints and matching 8-bit metric conventions. [colab_ui.py](colab_ui.py) uses the shared project routing and adjustable defaults; optional intermediate PNGs in training and testing are for observation only. Resume uses checkpoint state, not pictures. Result weights go to `models/RetinexTapetum/<dataset>/checkpoints`, results to `results/RetinexTapetum/<dataset>`; Test mode uses a dated configurable run folder. Synthetic CPU training and test checks pass; real GPU training and integration in the common comparison selector are not yet verified.
+
+
+Default shared feature width 64: 312,503 trainable parameters; width 32: 234,043, width 128: 614,575. Decomposition width is fixed at 64, with three-channel RGB input and outputs.
+
+## Portable model folder (without Colab UI or project siblings)
+
+Copy this entire `RetinexTapetum` directory to an independent location. Python
+3.9+ (subject to PyTorch platform support), PyTorch, and the packages in
+`requirements.txt` are sufficient for training and basic evaluation.
+`requirements-metrics.txt` adds LPIPS and PyIQA-dependent metrics. These are
+ordinary dependencies; learned quality metrics may need their package weights
+in the standard cache. The model training itself downloads no external weights
+or sibling model source.
+
+The dataset must contain `Train/Low`, `Train/Normal`, `Test/Low`, `Test/Normal`
+with matching image stems within each paired split. Use separate, new output
+directories:
+
+```bash
+python -m pip install -r requirements.txt
+python standalone.py train --dataset /path/to/dataset --output /path/to/new-checkpoints --epochs 100 --batch-size 16 --crop 96 --seed 42 --base 64 --lr 0.0001
+python standalone.py test --dataset /path/to/dataset --weights /path/to/new-checkpoints --output /path/to/new-results --paired --metrics psnr ssim loe performance visual --png
+```
+
+Both commands automatically choose CUDA when available, otherwise CPU; use
+`--device cpu` or `--device cuda` explicitly if needed. For unpaired data omit
+`--paired` and select reference-free metrics. To enable LPIPS, NIQE, BRISQUE
+or PI, install the optional metric dependencies and prepare their caches.
+Existing outputs are refused unless you explicitly pass the workflow's
+`--overwrite` flag; resume requires a matching protocol. The Jupyter/Colab
+project panel remains optional and is not invoked by this entry point.
+
+### Source and reproducibility
+
+- Core model, workflow and loss defaults are the exact verified revision
+  [5c4c86d](https://github.com/human-centered-computing/tapetum-framework/tree/5c4c86db5533889de90a601a2d6f08d605462b64/Retinex-Tapetum-2026/code/RetinexTapetum).
+  The earlier local copy had widths 32/128; only those verified default
+  differences were synchronized to 64, preserving the Colab revision's bytes.
+- The decomposition topology was adapted from the RetinexNet-3C experimental
+  model; the PyTorch implementation is directly present in `model.py`.
+  No runtime patching or reference model import is used. The original
+  [RetinexNet source](https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5)
+  is the upstream scientific reference; the independent PyTorch architecture
+  is not a copy of its TensorFlow executable.
+- `evaluate_metrics.py` is the byte-identical common evaluator from
+  [c7cdef4](https://github.com/human-centered-computing/tapetum-framework/blob/c7cdef4a1ab0e470a675980b31d868dcb7a24aa6/Retinex-Tapetum-2026/source/Model-Evaluation/evaluate.py);
+  SHA-256 `9b96a4c00db7519d968179529e7427c34b3f90a9d250e0ddd5920d54b628c023`.
+- This packaging adds only `standalone.py`, dependency lists and documents
+  outside the verified training-source hashes. Checkpoint protocol checks
+  remain unchanged. A checkpoint from a different historical source revision
+  is rejected instead of silently modifying its recorded provenance.
+
+This standalone folder includes the repository’s original AGPL-3.0 license in [LICENSE](LICENSE). No new license is imposed by the packaging.
+
+
+The spatial strength H has one channel per pixel; its positive or negative value is broadcast over the RGB illumination budget before applying RGB attention T.

@@ -1,0 +1,106 @@
+{
+  "RetinexNet": {
+    "weights": "/absolute/path/to/retinexnet/checkpoints"
+  },
+  "RetinexNet-3C": {
+    "weights": "/absolute/path/to/retinexnet-3c/checkpoints"
+  },
+  "RetinexNet-Refinement": {
+    "weights": "/absolute/path/to/retinexnet-refinement/checkpoints",
+    "frozen": "/absolute/path/to/retinexnet/checkpoints"
+  },
+  "RetinexNet-3C-Refinement": {
+    "weights": "/absolute/path/to/retinexnet-3c-refinement/checkpoints",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints"
+  },
+  "RetinexTapetum": {
+    "weights": "/absolute/path/to/retinextapetum/checkpoints"
+  },
+  "RetinexNet-3C-Tapetum-RGB": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/rgb-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints"
+  },
+  "RetinexNet-3C-Tapetum-RGB-Refinement": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/rgb-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints",
+    "refinement": "/absolute/path/to/staged/checkpoints/rgb-refinement__EXACT_ID"
+  },
+  "RetinexNet-3C-Tapetum-Spatial": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/spatial-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints"
+  },
+  "RetinexNet-3C-Tapetum-Spatial-Refinement": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/spatial-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints",
+    "refinement": "/absolute/path/to/staged/checkpoints/spatial-refinement__EXACT_ID"
+  },
+  "RetinexNet-3C-Tapetum-Both": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/both-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints"
+  },
+  "RetinexNet-3C-Tapetum-Both-Refinement": {
+    "tapetum": "/absolute/path/to/staged/checkpoints/both-tapetum__EXACT_ID",
+    "frozen": "/absolute/path/to/retinexnet-3c/checkpoints",
+    "refinement": "/absolute/path/to/staged/checkpoints/both-refinement__EXACT_ID"
+  },
+  "JointAblation/decom--darkgate-na--hf-na": {
+    "weights": "/absolute/path/to/joint/decom--darkgate-na--hf-na/checkpoints"
+  },
+  "JointAblation/rgb--darkgate-na--hf-na": {
+    "weights": "/absolute/path/to/joint/rgb--darkgate-na--hf-na/checkpoints"
+  },
+  "JointAblation/spatial--darkgate-on--hf-na": {
+    "weights": "/absolute/path/to/joint/spatial--darkgate-on--hf-na/checkpoints"
+  },
+  "JointAblation/spatial--darkgate-off--hf-na": {
+    "weights": "/absolute/path/to/joint/spatial--darkgate-off--hf-na/checkpoints"
+  },
+  "JointAblation/rgb-spatial--darkgate-on--hf-na": {
+    "weights": "/absolute/path/to/joint/rgb-spatial--darkgate-on--hf-na/checkpoints"
+  },
+  "JointAblation/rgb-spatial--darkgate-off--hf-na": {
+    "weights": "/absolute/path/to/joint/rgb-spatial--darkgate-off--hf-na/checkpoints"
+  },
+  "JointAblation/refinement--darkgate-na--hf-on": {
+    "weights": "/absolute/path/to/joint/refinement--darkgate-na--hf-on/checkpoints"
+  },
+  "JointAblation/refinement--darkgate-na--hf-off": {
+    "weights": "/absolute/path/to/joint/refinement--darkgate-na--hf-off/checkpoints"
+  },
+  "JointAblation/rgb-refinement--darkgate-na--hf-on": {
+    "weights": "/absolute/path/to/joint/rgb-refinement--darkgate-na--hf-on/checkpoints"
+  },
+  "JointAblation/rgb-refinement--darkgate-na--hf-off": {
+    "weights": "/absolute/path/to/joint/rgb-refinement--darkgate-na--hf-off/checkpoints"
+  },
+  "JointAblation/spatial-refinement--darkgate-on--hf-on": {
+    "weights": "/absolute/path/to/joint/spatial-refinement--darkgate-on--hf-on/checkpoints"
+  },
+  "JointAblation/spatial-refinement--darkgate-on--hf-off": {
+    "weights": "/absolute/path/to/joint/spatial-refinement--darkgate-on--hf-off/checkpoints"
+  },
+  "JointAblation/spatial-refinement--darkgate-off--hf-on": {
+    "weights": "/absolute/path/to/joint/spatial-refinement--darkgate-off--hf-on/checkpoints"
+  },
+  "JointAblation/spatial-refinement--darkgate-off--hf-off": {
+    "weights": "/absolute/path/to/joint/spatial-refinement--darkgate-off--hf-off/checkpoints"
+  },
+  "JointAblation/rgb-spatial-refinement--darkgate-on--hf-on": {
+    "weights": "/absolute/path/to/joint/rgb-spatial-refinement--darkgate-on--hf-on/checkpoints"
+  },
+  "JointAblation/rgb-spatial-refinement--darkgate-on--hf-off": {
+    "weights": "/absolute/path/to/joint/rgb-spatial-refinement--darkgate-on--hf-off/checkpoints"
+  },
+  "JointAblation/rgb-spatial-refinement--darkgate-off--hf-on": {
+    "weights": "/absolute/path/to/joint/rgb-spatial-refinement--darkgate-off--hf-on/checkpoints"
+  },
+  "JointAblation/rgb-spatial-refinement--darkgate-off--hf-off": {
+    "weights": "/absolute/path/to/joint/rgb-spatial-refinement--darkgate-off--hf-off/checkpoints"
+  },
+  "JointAblation/relight-refinement--darkgate-na--hf-on": {
+    "weights": "/absolute/path/to/joint/relight-refinement--darkgate-na--hf-on/checkpoints"
+  },
+  "JointAblation/relight-refinement--darkgate-na--hf-off": {
+    "weights": "/absolute/path/to/joint/relight-refinement--darkgate-na--hf-off/checkpoints"
+  }
+}

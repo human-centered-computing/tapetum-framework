@@ -1,0 +1,5 @@
+-r requirements.txt
+# Optional learned quality metrics; use a torchvision build matched to torch.
+torchvision
+lpips==0.1.4
+pyiqa
