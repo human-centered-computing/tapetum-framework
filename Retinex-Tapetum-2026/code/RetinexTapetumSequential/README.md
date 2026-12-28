@@ -82,3 +82,6 @@ Joint optimization with sequential additive illumination: L_RGB=L+T*(1-L), then 
 
 ### v3 sequential single-channel amplification
 The RGB stage uses 25→32→32→3 global-context attention: L_rgb=L+T*(1−L). The spatial stage uses the dilated H CNN 4→32→32→1 and a shared signed gate G=min_RGB(L_rgb) for H<0 or 1−max_RGB(L_rgb) otherwise; Λ=H*G, L_t=L_rgb+Λ. Both stage-specific detached targets are trained jointly. The previous model is not overwritten until a new run completes. Formula previews and dynamic dataset discovery are provided.
+
+### Module ablations
+RGB Attention, Spatial Amplification and Refinement can be enabled independently. With all disabled, only DecomNet is instantiated and its objective trains; the output is R×L. The eight configurations have distinct checkpoint/result paths, and the saved protocol is validated at evaluation.

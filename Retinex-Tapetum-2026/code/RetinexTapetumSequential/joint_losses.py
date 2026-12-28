@@ -64,7 +64,9 @@ def joint_objective(out,low,normal):
        'Spatial':{'luminance_charbonnier':charbonnier_loss(y,yn),'luminance_ssim':ssim_loss(y,yn),'illumination_smoothness':illumination_smoothness_loss(out['illumination_t'],low),'spatial_target':spatial_target_loss(out,normal)},
        'Refinement':{'charbonnier':charbonnier_loss(final,normal),'ssim':ssim_loss(final,normal)}
     }
-    losses={name:sum(WEIGHTS[name][k]*v for k,v in group.items()) for name,group in terms.items()}
+    enabled=out.get('modules_enabled',{'rgb_attention':True,'spatial':True,'refinement':True})
+    active={'Decomposition':True,'RGB':enabled['rgb_attention'],'Spatial':enabled['spatial'],'Refinement':enabled['refinement']}
+    losses={name:sum(WEIGHTS[name][k]*v for k,v in group.items()) if active[name] else low.new_zeros(()) for name,group in terms.items()}
     total=sum(losses.values())
     if not torch.isfinite(total):raise ValueError("Nonfinite joint loss")
     return total,{name:float(v.detach()) for name,v in losses.items()}

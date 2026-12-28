@@ -27,6 +27,9 @@ def preview_bytes(file,args):
         except OSError:pass
     return None
 
+def variant_name(rgb,spatial,refinement):
+    return MODEL if rgb and spatial and refinement else f'{MODEL}-T{int(rgb)}-H{int(spatial)}-R{int(refinement)}'
+
 def show(catalog=None):
     import ipywidgets as W
     from IPython.display import display,clear_output,Image
@@ -48,7 +51,17 @@ def show(catalog=None):
     train_png=W.Checkbox(description='Eğitimde ara katmanları PNG olarak kaydet ve göster',value=False,layout=W.Layout(width='95%'))
     test_png=W.Checkbox(description='Testte tüm ara katmanları PNG olarak kaydet',value=True,layout=W.Layout(width='95%'))
     m={k:W.Checkbox(description=k,value=True,indent=False) for k in METRICS};remember={k:True for k in FULL}
+    toggles={k:W.Checkbox(description=v,value=True,indent=False) for k,v in [('rgb_attention','RGB Attention (T)'),('spatial','Spatial Amplification (Λ)'),('refinement','Refinement')]}
     route=Routing(W,MODEL,train,test,save,test_save,ROOT,DRIVE)
+    def variant():
+        return variant_name(*(w.value for w in toggles.values()))
+    def module_args():
+        return [('' if w.value else '--no-')+k.replace('_','-') if not w.value else '--'+k.replace('_','-') for k,w in toggles.items()]
+    def variant_changed(_=None):
+        route.model=variant();route.refresh()
+    for w in toggles.values():w.observe(variant_changed,names='value')
+    def lock_modules(locked):
+        for w in toggles.values():w.disabled=locked
     trb=W.Button(description='Eğitimi başlat',button_style='success');teb=W.Button(description='Testi başlat',button_style='info');tl=W.Output();el=W.Output()
     def refresh(_=None):
         if test.value not in modes:return
@@ -101,14 +114,14 @@ def show(catalog=None):
             if p.wait():raise RuntimeError('İşlem başarısız; önceki tamamlanmış kayıt korundu.')
     def on_test(_=None):
         with el:
-            clear_output(wait=True);trb.disabled=teb.disabled=True
+            clear_output(wait=True);trb.disabled=teb.disabled=True;lock_modules(True)
             try:
                 drive_mount(save.value or test_save.value)
                 selected=[k for k,w in m.items() if w.value and not w.disabled]
                 if not selected:raise ValueError('En az bir metrik seçin.')
                 deps(selected)
-                canonical=(DRIVE if save.value else ROOT).joinpath('models',MODEL,*train.value.split(' / '),'checkpoints')
-                args=['test','--dataset',str(folder(test.value)),'--weights',str(route.evaluation_weights(canonical)),'--output',str(route.result_path()),'--metrics',*selected]
+                canonical=(DRIVE if save.value else ROOT).joinpath('models',variant(),*train.value.split(' / '),'checkpoints')
+                args=['test','--dataset',str(folder(test.value)),'--weights',str(route.evaluation_weights(canonical)),'--output',str(route.result_path()),'--metrics',*selected,*module_args()]
                 for flag,val in [('paired',modes[test.value]),('png',test_png.value),('overwrite',test_over.value),('backup',test_backup.value)]:
                     if val:args.append('--'+flag)
                 run(args)
@@ -122,21 +135,21 @@ def show(catalog=None):
                     except Exception as exc:
                         print('Formül önizlemeleri oluşturulamadı:', exc, flush=True)
             except (Exception,KeyboardInterrupt) as e:print('Test durdu:',e,flush=True)
-            finally:trb.disabled=teb.disabled=False
+            finally:trb.disabled=teb.disabled=False;lock_modules(False)
     def on_train(_=None):
         with tl:
-            clear_output(wait=True);trb.disabled=teb.disabled=True
+            clear_output(wait=True);trb.disabled=teb.disabled=True;lock_modules(True)
             try:
                 drive_mount(save.value or (after.value and test_save.value))
-                args=['train','--dataset',str(folder(train.value)),'--output',str(route.weight_path())]
+                args=['train','--dataset',str(folder(train.value)),'--output',str(route.weight_path()),*module_args()]
                 for k,w in nums.items():args+=['--'+k.replace('_','-'),str(w.value)]
                 for flag,val in [('resume',resume.value),('overwrite',overwrite.value),('backup',backup.value),('png',train_png.value)]:
                     if val:args.append('--'+flag)
                 run(args)
                 if after.value:on_test()
             except (Exception,KeyboardInterrupt) as e:print('Eğitim durdu:',e,flush=True)
-            finally:trb.disabled=teb.disabled=False
+            finally:trb.disabled=teb.disabled=False;lock_modules(False)
     trb.on_click(on_train);teb.on_click(on_test)
     display(W.VBox([W.HTML('<h3>RetinexTapetumSequential — Sıralı Ortak Eğitim ve Test: L_rgb = L + T × (1 − L); L_t = L_rgb + Λ</h3>'),route.panel,
-      dataset_refresh,dataset_status,W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
+      dataset_refresh,dataset_status,W.HTML('<h4>Bağımsız modüller (DecomNet her zaman açık)</h4>'),W.VBox(list(toggles.values())),W.HTML('<h4>Uçtan uca eğitim</h4>'),train,W.VBox(list(nums.values())),W.HBox([resume,overwrite,backup,save]),
       train_png,after,trb,tl,W.HTML('<h4>Bağımsız test</h4>'),test,W.VBox(list(m.values())),test_png,W.HBox([test_over,test_backup,test_save]),teb,el]))

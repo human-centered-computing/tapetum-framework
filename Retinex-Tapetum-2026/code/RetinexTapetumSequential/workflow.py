@@ -113,13 +113,14 @@ def promote(stage,dest,backup):
 
 def sources():return {n:sha(HERE/n) for n in SOURCE_FILES}
 def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
-          resume=True,overwrite=False,backup=True,png=False,device='cuda'):
+          resume=True,overwrite=False,backup=True,png=False,device='cuda',rgb_attention=True,spatial=True,refinement=True):
     if min(epochs,batch_size,base)<1 or crop<16 or not 0<lr:raise ValueError('Invalid settings')
     if device=='cuda' and not torch.cuda.is_available():raise RuntimeError('GPU required')
     items=pairs(dataset,'Train');ids=list(items);random.Random(seed).shuffle(ids)
     n=max(1,round(len(ids)*.1));tr,va=ids[n:],ids[:n]
     if not tr:raise ValueError('Need at least two Train pairs')
-    protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
+    modules_enabled=dict(rgb_attention=rgb_attention,spatial=spatial,refinement=refinement)
+    protocol=dict(modules_enabled=modules_enabled,architecture=RetinexTapetum.ARCHITECTURE,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
           batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L_rgb=L+T*(1-L); L_t=L_rgb+Lambda; Lambda=H*where(H<0,min_RGB(L_rgb),1-max_RGB(L_rgb)); H,G,Lambda are one channel; full image context; detached stage-wise targets",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset.name)
     if out.exists() and not overwrite:
@@ -135,7 +136,7 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
             shutil.copytree(out,stage)
     stage.mkdir(exist_ok=True);atomic_json(stage/'protocol.json',protocol)
     torch.manual_seed(seed)
-    model=RetinexTapetum(base=base).to(device);opt=torch.optim.Adam(model.parameters(),lr=lr)
+    model=RetinexTapetum(base=base,**modules_enabled).to(device);opt=torch.optim.Adam(model.parameters(),lr=lr)
     first=0;best=float('inf');history=[]
     if (stage/'last.pt').is_file():
         state=torch.load(stage/'last.pt',map_location=device,weights_only=True)
@@ -192,7 +193,7 @@ def noise(x,mask):
     y=x@np.array([.299,.587,.114],dtype=np.float32) if x.shape[-1]==3 else x[...,0]
     local=uniform_filter(y,15,mode='constant')
     return float(100*np.sqrt(np.mean(((y-local)/np.maximum(local,.05))[mask]**2)))
-def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True,device='cuda'):
+def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True,device='cuda',rgb_attention=None,spatial=None,refinement=None):
     if set(metrics)-set(OPTIONS):raise ValueError('Unknown metric')
     metrics=tuple(k for k in metrics if paired or k not in FULL)
     if not metrics:raise ValueError('Select metrics')
@@ -202,7 +203,10 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
     if proto['architecture']!=RetinexTapetum.ARCHITECTURE or proto['sources']!=sources() or sha(weights/'best.pt')!=done['best_sha']:raise ValueError('Checkpoint or source differs')
     state=torch.load(weights/'best.pt',map_location=device,weights_only=True)
     if state['protocol']!=proto:raise ValueError('Checkpoint protocol differs')
-    m=RetinexTapetum(base=proto['base']).to(device)
+    flags=proto['modules_enabled']
+    expected=dict(rgb_attention=rgb_attention,spatial=spatial,refinement=refinement)
+    if any(v is not None and flags[k]!=v for k,v in expected.items()):raise ValueError('Seçili modüller checkpoint ile uyuşmuyor.')
+    m=RetinexTapetum(base=proto['base'],**flags).to(device)
     m.load_state_dict(state['model'],strict=True);m.eval()
     items=pairs(dataset,'Test') if paired else [(k,p,None) for k,p in index(dataset/'Test'/'Low' if (dataset/'Test'/'Low').is_dir() else dataset/'Low' if (dataset/'Low').is_dir() else dataset).items()]
     evm=ev.MetricEngine([k for k in metrics if k in FULL+BLIND],device)
@@ -249,6 +253,9 @@ def main(argv=None):
     for name in ('dataset','weights','output'):q.add_argument('--'+name,type=Path,required=True)
     q.add_argument('--paired',action='store_true');q.add_argument('--metrics',nargs='+',choices=OPTIONS,required=True)
     q.add_argument('--png',action='store_true');q.add_argument('--overwrite',action='store_true');q.add_argument('--backup',action='store_true');q.add_argument('--device',default='cuda')
+    for parser,default in ((t,True),(q,None)):
+        for name in ('rgb_attention','spatial','refinement'):
+            parser.add_argument('--'+name.replace('_','-'),dest=name,action=argparse.BooleanOptionalAction,default=default)
     a=vars(p.parse_args(argv));action=a.pop('action');a['out']=a.pop('output')
     (train if action=='train' else test)(**a)
 if __name__=='__main__': main()

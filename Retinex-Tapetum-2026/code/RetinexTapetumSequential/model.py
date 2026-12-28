@@ -204,15 +204,16 @@ class RetinexTapetum(nn.Module):
 
     ARCHITECTURE = "joint-3c-rgb-wiener-sequential-single-lambda-global-attention-v3"
 
-    def __init__(self, base=64):
+    def __init__(self, base=64, rgb_attention=True, spatial=True, refinement=True):
         super().__init__()
+        self.modules_enabled={"rgb_attention":bool(rgb_attention),"spatial":bool(spatial),"refinement":bool(refinement)}
         self.decom_net = DecomNet(in_ch=3, base=64)
-        self.tapetum_net = TapetumAttention()
-        self.lambda_map_net = LambdaMap(in_ch=4, base=32)
+        self.tapetum_net = TapetumAttention() if rgb_attention else None
+        self.lambda_map_net = LambdaMap(in_ch=4, base=32) if spatial else None
         self.refine_net = ColorRefinement(
             in_ch=13,
             base=max(base // 2, 16),
-        )
+        ) if refinement else None
 
     def forward(self, low, high=None, attention_context=None):
         """Run enhancement; when high is provided, also return training-only terms."""
@@ -220,17 +221,20 @@ class RetinexTapetum(nn.Module):
         R_low, L_low = self.decom_net(low)
 
         # Detail and darkness cues guide where amplification should happen.
-        clean_R, clean_L, y_high = wiener_guide(low, R_low, L_low)
+        clean_R, clean_L, y_high = wiener_guide(low, R_low, L_low) if self.refine_net is not None else (R_low,L_low,torch.zeros_like(L_low[:,:1]))
         dark_prior = torch.clamp(1.0 - rgb_to_luminance(L_low), 0.0, 1.0)
 
         # Attention says where to amplify; lambda_map says how strongly.
-        T = self.tapetum_net(low, L_low, R_low, dark_prior, attention_context)
+        T = self.tapetum_net(low, L_low, R_low, dark_prior, attention_context) if self.tapetum_net is not None else torch.zeros_like(L_low)
         # Channelwise darkness budget bounds the RGB increment before spatial correction.
         # Kanal bazlı karanlık bütçesi, uzamsal düzeltmeden önce RGB artışını sınırlar.
         rgb_darkness = 1.0 - L_low
         L_rgb = L_low + T * rgb_darkness
         spatial_dark_prior = (1.0 - rgb_to_luminance(L_rgb)).clamp(0.0, 1.0)
-        lambda_map, H, D = self.lambda_map_net(L_rgb, spatial_dark_prior, return_maps=True)
+        if self.lambda_map_net is not None:
+            lambda_map, H, D = self.lambda_map_net(L_rgb, spatial_dark_prior, return_maps=True)
+        else:
+            H=torch.zeros_like(L_rgb[:,:1]);lambda_map=H;D=1-L_rgb.amax(dim=1,keepdim=True)
         L_t = L_rgb + lambda_map
         tapetum = L_t - L_low
         rgb_base = R_low * L_rgb
@@ -238,11 +242,12 @@ class RetinexTapetum(nn.Module):
 
         # Final residual correction restores small color/detail errors.
         refine_input = torch.cat([low, base_enh, T, lambda_map.expand_as(T), y_high], dim=1)
-        residual = self.refine_net(refine_input)
+        residual = self.refine_net(refine_input) if self.refine_net is not None else torch.zeros_like(base_enh)
         enhanced = torch.clamp(base_enh + residual, 0.0, 1.0)
 
         # Keep intermediate maps for visualization, debugging, and losses.
         out = {
+            "modules_enabled": self.modules_enabled,
             "enhanced": enhanced,
             "raw_enhanced": base_enh + residual,
             "clean_reflectance": clean_R,

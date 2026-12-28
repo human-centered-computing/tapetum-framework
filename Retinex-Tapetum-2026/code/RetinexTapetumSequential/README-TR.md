@@ -103,3 +103,6 @@ Ortak eğitim, sıralı toplamsal aydınlatma: L_RGB=L+T*(1-L), ardından L_t=L_
 
 ### v3 sıralı tek kanallı güçlendirme
 RGB aşaması 25→32→32→3 global-context T: L_rgb=L+T×(1−L). Uzamsal aşama 4→32→32→1 genişletilmiş H CNN: G=min_RGB(L_rgb) (H<0), yoksa 1−max_RGB(L_rgb); Λ=H×G, L_t=L_rgb+Λ. H, G, Λ tek kanallı; doğrudan hedefler ait oldukları aşamaya göre hesaplanır. Önceki sonuçlar korunur. Formüllü görseller ve dinamik veri seti seçimi eklenmiştir.
+
+### Bağımsız modül kontrolleri
+RGB Attention, Uzamsal Güçlendirme ve Refinement ayrı ayrı açılıp kapatılabilir. Üçü kapalıysa yalnız DecomNet eğitilir, çıktı R×L olur. Sekiz kombinasyon farklı model/kayıt yollarına sahiptir ve test seçimi checkpoint protokolüyle doğrulanır.

@@ -94,6 +94,27 @@ class Joint(unittest.TestCase):
             stage.rename(final)
             self.assertEqual(preview_bytes(p,args),b'valid image bytes')
             self.assertIsNone(preview_bytes(p.with_name('missing.png'),args))
+    def test_all_eight_module_combinations(self):
+        import itertools
+        from joint_losses import joint_objective
+        from colab_ui import variant_name
+        x=torch.rand(1,3,17,19);y=torch.rand_like(x);names=[]
+        for a,b,c in itertools.product((False,True),repeat=3):
+            m=RetinexTapetum(base=8,rgb_attention=a,spatial=b,refinement=c)
+            o=m(x,y);l=o['illumination_low'];r=o['reflectance_low']
+            if not a:torch.testing.assert_close(o['rgb_illumination'],l)
+            if not b:torch.testing.assert_close(o['illumination_t'],o['rgb_illumination'])
+            if not c:torch.testing.assert_close(o['enhanced'],o['base_enhanced'])
+            if not any((a,b,c)):torch.testing.assert_close(o['enhanced'],r*l)
+            loss,terms=joint_objective(o,x,y);loss.backward()
+            for flag,attr,label in [(a,'tapetum_net','RGB'),(b,'lambda_map_net','Spatial'),(c,'refine_net','Refinement')]:
+                net=getattr(m,attr)
+                self.assertEqual(net is not None,flag)
+                if not flag:self.assertEqual(terms[label],0.)
+                else:self.assertTrue(any(p.grad is not None and p.grad.isfinite().all() and p.grad.abs().sum()>0 for p in net.parameters()))
+            names.append(variant_name(a,b,c))
+        self.assertEqual(len(set(names)),8)
+
     def test_train_test_png(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);d=p/'dataset'
@@ -116,4 +137,7 @@ class Joint(unittest.TestCase):
             self.assertFalse((p/'no_intermediates'/'Images'/'0'/'RGBAttentionMap.png').exists())
             self.assertTrue((p/'no_intermediates'/'Images'/'0'/'Enhanced.png').is_file())
             with self.assertRaises(FileExistsError):w.train(d,weights,epochs=1,batch_size=2,crop=16,base=8,device='cpu')
+            disabled=p/'decom_only';w.train(d,disabled,epochs=1,batch_size=2,crop=16,base=8,device='cpu',rgb_attention=False,spatial=False,refinement=False)
+            w.test(d,disabled,p/'decom_result',True,('psnr','ssim'),png=True,device='cpu',rgb_attention=False,spatial=False,refinement=False)
+            with self.assertRaises(ValueError):w.test(d,disabled,p/'wrong',True,('psnr',),device='cpu',rgb_attention=True)
 if __name__=='__main__':unittest.main()
