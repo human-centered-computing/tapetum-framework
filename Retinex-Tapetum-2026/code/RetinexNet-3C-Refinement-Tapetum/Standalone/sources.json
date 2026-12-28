@@ -1,0 +1,62 @@
+{
+  "LICENSE-RetinexNet": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "92545490b5e144d7989c4afa4edb43912329547bf3a0a1d7afcb0d429004956e",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet/LICENSE"
+  },
+  "Tests/5-RetinexNet-3C-Detail/wiener_residual.py": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "9365cbd6fe72919b06a8a0b4b1922452742fc6257ee84dbd44423c8448d9090d",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet-3C-Refinement/wiener_residual.py"
+  },
+  "Tests/5-RetinexNet-3C-Detail/wiener_workflow.py": {
+    "revision": "843440f36286485f744833c91591c0007fadf936",
+    "sha256": "218cb52bc2105d1bd88059689414f2f34ae48207f2f2e01d7f657a72e66014a9",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet-3C-Refinement/wiener_workflow.py"
+  },
+  "Tests/6-RetinexNet-Full/workflow.py": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "d7ce600517b4e7d1d66dbe04915eeddc933515b7f88a0d69ddb1b88c2dab2890",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet-3C/workflow.py"
+  },
+  "Tests/7-Tapetum-Pipeline/tapetum_pipeline.py": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "b7d1d155cecde3c0c8e414bfa596ced494a0494639c25f2a2794410dfb4446db",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet-3C-Refinement-Tapetum/Common/tapetum_pipeline.py"
+  },
+  "Tests/8-Tapetum-Swap/swap_stable.py": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "44f2ae2cd7d8bb777b00e713fa1aa00ef4f3ca980e814d1a04b230cd248d0e41",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet-3C-Refinement-Tapetum/Common/swap_stable.py"
+  },
+  "config.py": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "d9dfabf0be599ba647637e33d54672aeb0a128a7ceb6c09780121d43f4447fc2",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet-3C-Refinement-Tapetum/Common/Reference/config.py"
+  },
+  "losses.py": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet-3C-Refinement-Tapetum/Common/Reference/losses.py"
+  },
+  "model.py": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "fa185998e38499d9470cd91b4858842e38b65fd6d44b6a7e501e0c6964ef3815",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet-3C-Refinement-Tapetum/Common/Reference/model.py"
+  },
+  "model_refinement.py": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "2d3054a81de3bc17f851984b8de9ad1d6cead07a6de9d8ddababc42776234b41",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet-3C-Refinement-Tapetum/Common/Reference/model_refinement.py"
+  },
+  "model_signed.py": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "69b82572c6d1ff9784b7e1f2d06732902af1c8bc13ef673ef016749f915763f4",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet-3C-Refinement-Tapetum/Common/Reference/model_signed.py"
+  },
+  "upstream_model.py": {
+    "revision": "d5a5fc2594e37d465417db81a43fe65e4ccfc82a",
+    "sha256": "a53c8aea6e7129ff5ec076e7391fc33120c05554b826fad1881f844bfe4dac31",
+    "source": "Retinex-Tapetum-2026/code/RetinexNet/model.py"
+  }
+}

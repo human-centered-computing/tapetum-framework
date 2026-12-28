@@ -1,0 +1,10 @@
+# Use a matching torch/torchvision build for the chosen CPU or CUDA version.
+torch>=2.2
+torchvision>=0.17
+numpy>=1.24,<2
+Pillow>=10
+tqdm
+scipy>=1.10
+scikit-image>=0.21
+# Required by the unchanged historical LPIPS training objective.
+lpips==0.1.4

@@ -1,0 +1,12 @@
+# Use a compatible Python/TensorFlow platform; tf-keras must match TensorFlow's minor release.
+tensorflow>=2.15,<2.20
+tf-keras>=2.15,<2.20
+numpy<2
+Pillow
+scipy
+scikit-image
+torch>=2.1
+lpips
+
+# Current shared reference-free metrics (optional if not selected)
+pyiqa
