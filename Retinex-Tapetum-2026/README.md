@@ -1,5 +1,9 @@
 # Retinex-Tapetum 2026
 
+**Retinex-Tapetum 2026 — Türkçe Colab:**
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/human-centered-computing/tapetum-framework/blob/main/Retinex-Tapetum-2026/Retinex_Tapetum_2026_tr.ipynb)
+
 A Colab-first research workspace within Tapetum Framework.
 
 ## Directory structure
@@ -10,4 +14,4 @@ A Colab-first research workspace within Tapetum Framework.
 - `source/`: shared model, dataset, training and evaluation source code.
 - `ablation/`: ablation experiment code and configuration.
 
-Turkish and English Colab notebooks will be added alongside these folders. Personal data and large checkpoints remain outside GitHub. The previous Retinex-Tapetum source is preserved. Experimental validation is in progress.
+The Turkish Colab notebook is available above; the English notebook is planned. Personal data and large checkpoints remain outside GitHub. The previous Retinex-Tapetum source is preserved. Experimental validation is in progress.
