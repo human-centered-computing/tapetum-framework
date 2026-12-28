@@ -6,6 +6,7 @@ Training loop uses the same project protocol and checkpoint layout as Colab 4.1.
 """
 import argparse,json,os,time
 from pathlib import Path
+import random
 import numpy as np
 from protocol_workflow import (
     UPSTREAM_REV, UPSTREAM_BLOB, sha, pairs, fingerprint, batches, write_json, graph_model,
@@ -40,13 +41,13 @@ def local_checkpoint(tf, folder):
         raise FileNotFoundError('Incomplete checkpoint: '+str(prefix))
     return str(prefix)
 
-def train_one(a,raw,tf,items,train_id):
+def train_one(a,raw,tf,items,train_id,validation,validation_id):
     c=1
     out=a.model_root
     existing=out.exists()
     if existing and not a.resume:raise FileExistsError(f'New experiment required: {out}')
     out.mkdir(parents=True,exist_ok=True)
-    protocol={'upstream':UPSTREAM_REV,'source_blob':UPSTREAM_BLOB,'channels':c,'train':train_id,
+    protocol={'upstream':UPSTREAM_REV,'source_blob':UPSTREAM_BLOB,'channels':c,'train':train_id,'validation':validation_id,'split_seed':42,'validation_ratio':.1,'checkpoint_selection':'minimum native phase validation loss on fixed held-out patches',
         'epochs_decom':a.epochs_decom,'epochs_relight':a.epochs_relight,'batch':a.batch,'crop':a.crop,'lr':a.lr,'seed':a.seed,
         'loss':'upstream exact coefficients; 3C channelwise smoothness','target':'paired normal RGB','dataset':a.dataset.name,'workflow_sha256':sha(HERE/'protocol_workflow.py')}
     if existing:
@@ -77,11 +78,25 @@ def train_one(a,raw,tf,items,train_id):
                     total+=float(v);steps+=1
                     if steps%20==0:print(f'RetinexNet {phase} epoch {ep+1}/{n} batch {steps}/{len(items)//a.batch}',flush=True)
                 if steps==0:raise ValueError('Batch larger than train split')
-                history.append({'phase':phase,'epoch':ep+1,'loss':total/steps,'seconds':time.perf_counter()-started})
+                scores=[]
+                for x,y in batches(validation,1,a.crop,42,0):
+                    v=sess.run(loss,{m.input_low:x,m.input_high:y,m.lr:lr})
+                    if not np.isfinite(v):raise ValueError('Nonfinite validation loss')
+                    scores.append(float(v))
+                if len(scores)!=len(validation):raise ValueError('Incomplete validation traversal')
+                val=sum(scores)/len(scores)
+                prior=[r['validation'] for r in history if r['phase']==phase]
+                improved=not prior or val<min(prior)
+                history.append({'phase':phase,'epoch':ep+1,'loss':total/steps,'validation':val,'seconds':time.perf_counter()-started})
                 write_json(out/'history.json',history)
+                print(f'{phase} validation {val:.6f} (best={improved})',flush=True)
                 print(f'RetinexNet {phase} epoch {ep+1}/{n}, loss {total/steps:.6f}',flush=True)
-                if (ep+1)%a.save_every==0 or ep+1==n:
+                if improved:
                     saver.save(sess,str(folder/f'RetinexNet-{phase}'),global_step=(ep+1)*steps)
+                if ep+1==n:
+                    best=tf.train.latest_checkpoint(str(folder))
+                    if not best:raise FileNotFoundError('Missing validation-best checkpoint')
+                    saver.restore(sess,best)
                 checkpoint=all_saver.save(sess,str(state_dir/'full'),global_step=len(history))
                 write_json(state_dir/'state.json',{'checkpoint':Path(checkpoint).name,'phase':phase_index+1 if ep+1==n else phase_index,'epoch':0 if ep+1==n else ep+1,'history':history})
         write_json(out/'complete.json',{'protocol':protocol,'decom':local_checkpoint(tf,out/'Decom'),'relight':local_checkpoint(tf,out/'Relight')})
@@ -108,6 +123,12 @@ def main():
     train_id=fingerprint(train)
     test_id=fingerprint(test)
     if {tuple(v) for v in train_id.values()} & {tuple(v) for v in test_id.values()}:raise ValueError('Identical Train/Test pairs overlap')
-    train_one(a,raw,tensorflow(),train,train_id)
+    train=list(train);random.Random(42).shuffle(train)
+    n=max(1,round(len(train)*.1))
+    if n>=len(train):raise ValueError('Need at least two Train pairs')
+    validation,train=train[:n],train[n:]
+    train_id,validation_id=fingerprint(train),fingerprint(validation)
+    print(f'Fixed split: {len(train)} train, {len(validation)} validation, {len(test)} test',flush=True)
+    train_one(a,raw,tensorflow(),train,train_id,validation,validation_id)
 
 if __name__=='__main__':main()

@@ -14,7 +14,7 @@ from evaluate_metrics import MetricEngine
 
 STAGES=('structure','perceptual','psnr')
 def split_train(dataset,seed):
-    data=pairs(dataset,'Train');random.Random(seed).shuffle(data)
+    data=pairs(dataset,'Train');random.Random(42).shuffle(data)
     n=max(1,round(len(data)*.1))
     if n>=len(data):raise ValueError('Need at least two train pairs')
     return data[n:],data[:n]
