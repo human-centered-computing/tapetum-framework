@@ -98,6 +98,17 @@ class Joint(unittest.TestCase):
         loss=spatial_target_loss(out,normal);loss.backward()
         self.assertGreater(float(out['spatial_strength'].grad.abs().sum()),0)
         self.assertIn('spatial_target',w.WEIGHTS['Spatial'])
+    def test_preview_after_promotion(self):
+        from colab_ui import preview_bytes
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);stage=root/'.pending-joint-example';final=root/'checkpoints'
+            p=stage/'TrainingVisuals'/'epoch-0100'/'688'/'Preview-Formulas.png'
+            p.parent.mkdir(parents=True);p.write_bytes(b'valid image bytes')
+            args=['train','--output',str(final)]
+            self.assertEqual(preview_bytes(p,args),b'valid image bytes')
+            stage.rename(final)
+            self.assertEqual(preview_bytes(p,args),b'valid image bytes')
+            self.assertIsNone(preview_bytes(p.with_name('missing.png'),args))
     def test_train_test_png(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);d=p/'dataset'
@@ -109,7 +120,7 @@ class Joint(unittest.TestCase):
                     Image.fromarray((x.astype(float)*2.6).clip(0,255).astype(np.uint8)).save(d/split/'Normal'/f'{k}.png')
             weights=p/'models'/'checkpoints';results=p/'results'
             w.train(d,weights,epochs=1,batch_size=2,crop=16,base=8,png=True,device='cpu')
-            self.assertTrue((weights/'complete.json').is_file());self.assertTrue(list(weights.rglob('Preview.png')))
+            self.assertTrue((weights/'complete.json').is_file());self.assertTrue(list(weights.rglob('Preview.png')));self.assertTrue(list(weights.rglob('Preview-Formulas.png')))
             w.test(d,weights,results,True,('psnr','ssim','visual','performance'),png=True,device='cpu')
             self.assertTrue((results/'Images'/'0'/'RGBAttentionMap.png').is_file())
             self.assertTrue((results/'summary.csv').is_file())

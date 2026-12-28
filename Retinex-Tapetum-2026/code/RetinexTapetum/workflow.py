@@ -152,12 +152,6 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
         with torch.no_grad():
             for k,p,q in va:
                 x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context);loss,_=joint_objective(v,x,y);vals.append(float(loss))
-            if png:
-                k,p,q=va[0];x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context)
-                target=stage/'TrainingVisuals'/f'epoch-{epoch+1:04d}'/k
-                names=export_pngs(target,v,x,y,True)
-                ev.montage(target/'Preview.png',[(n,target/(n+'.png')) for n in names])
-                print('PNG_PREVIEW:'+str(target/'Preview.png'),flush=True)
         val=statistics.mean(vals);history.append(dict(epoch=epoch+1,train=statistics.mean(scores),validation=val,
                                                   losses={k:statistics.mean(v) for k,v in groups.items()}))
         improved=val<best;best=min(best,val)
@@ -165,6 +159,23 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
         if improved:atomic_pt(stage/'best.pt',state)
         atomic_pt(stage/'last.pt',state)
         print(f'Epoch {epoch+1}/{epochs} | loss {history[-1]["train"]:.6f} | val {val:.6f}',flush=True)
+        # A visualization is optional; never let it prevent saving an epoch.
+        if png:
+            try:
+                with torch.no_grad():
+                    k,p,q=va[0];x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context)
+                    target=stage/'TrainingVisuals'/f'epoch-{epoch+1:04d}'/k
+                    names=export_pngs(target,v,x,y,True)
+                    ev.montage(target/'Preview.png',[(n,target/(n+'.png')) for n in names])
+                    from map_preview import make_preview
+                    try:
+                        preview=make_preview(target)
+                    except Exception as exc:
+                        print('Formül önizlemesi oluşturulamadı:',exc,flush=True)
+                        preview=target/'Preview.png'
+                    print('PNG_PREVIEW:'+str(preview),flush=True)
+            except Exception as exc:
+                print('Eğitim görseli atlandı; checkpoint kaydedildi:',exc,flush=True)
     atomic_json(stage/'Hyperparameters.json',protocol);atomic_json(stage/'history.json',history)
     atomic_json(stage/'complete.json',dict(protocol=protocol,best_sha=sha(stage/'best.pt'),history=history))
     promote(stage,out,backup);print('Eğitim tamamlandı:',out,flush=True)

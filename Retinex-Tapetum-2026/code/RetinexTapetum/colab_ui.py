@@ -14,6 +14,19 @@ from dataset_registry import options, register
 
 def catalog_modes(catalog=None, datasets_root=None):
     return options(datasets_root if datasets_root is not None else ROOT/'datasets')[2]
+def preview_bytes(file,args):
+    file=Path(file)
+    candidates=[file]
+    if args and args[0]=='train' and '--output' in args:
+        final=Path(args[args.index('--output')+1])
+        for parent in file.parents:
+            if parent.name.startswith('.pending-joint-') and parent.parent==final.parent:
+                candidates.append(final/file.relative_to(parent));break
+    for candidate in candidates:
+        try:return candidate.read_bytes()
+        except OSError:pass
+    return None
+
 def show(catalog=None):
     import ipywidgets as W
     from IPython.display import display,clear_output,Image
@@ -78,14 +91,12 @@ def show(catalog=None):
             for line in p.stdout:
                 if line.startswith('PNG_PREVIEW:'):
                     file=Path(line.split(':',1)[1].strip())
-                    if file.is_file():
-                        # Re-render the actual saved maps, without touching science code.
-                        try:
-                            from map_preview import make_preview
-                            display(Image(filename=str(make_preview(file.parent)),width=1200))
-                        except Exception as exc:
-                            print('Formül önizlemesi oluşturulamadı:', exc, flush=True)
-                            display(Image(filename=str(file),width=950))
+                    # The subprocess may promote its pending folder while the UI reads it.
+                    # Use pre-rendered bytes; do not write to a pending directory here.
+                    data=preview_bytes(file,args)
+                    if data is not None:
+                        try:display(Image(data=data,width=1200))
+                        except Exception as exc:print('Önizleme gösterilemedi; eğitim devam ediyor:',exc,flush=True)
                 else:print(line,end='',flush=True)
             if p.wait():raise RuntimeError('İşlem başarısız; önceki tamamlanmış kayıt korundu.')
     def on_test(_=None):
@@ -105,9 +116,9 @@ def show(catalog=None):
                     try:
                         from map_preview import make_preview
                         results=route.result_path()
-                        for folder in sorted((results/'Images').glob('*')):
-                            if (folder/'Input.png').is_file():
-                                make_preview(folder,results/'Visuals'/f'{folder.name}-Formulas.png')
+                        for image_folder in sorted((results/'Images').glob('*')):
+                            if (image_folder/'Input.png').is_file():
+                                make_preview(image_folder,results/'Visuals'/f'{image_folder.name}-Formulas.png')
                     except Exception as exc:
                         print('Formül önizlemeleri oluşturulamadı:', exc, flush=True)
             except (Exception,KeyboardInterrupt) as e:print('Test durdu:',e,flush=True)
