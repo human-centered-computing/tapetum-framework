@@ -171,7 +171,7 @@
   "RetinexTapetum/evaluate_metrics.py": "63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae",
   "RetinexTapetum/joint_losses.py": "0e31c76a206c690f5c0a15bbf1e413ad703f53c9f756e99a454626cf17057cfe",
   "RetinexTapetum/losses.py": "50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6",
-  "RetinexTapetum/map_preview.py": "50543adbbf3f2ca10e974f633c482cc2436bf828a7c3c04f6fbe8e40d51d8a05",
+  "RetinexTapetum/map_preview.py": "5cb176b8687a131cddd0321161ed99968f03ed047b206760c06e1381fd48c549",
   "RetinexTapetum/model.py": "effb2cefebdd79b14e70c70976d433ffb9e403647e47db4f9274faa98f54aa3a",
   "RetinexTapetum/output_paths.py": "c8f166a3d19bef938ad7740521c6d467a7611bd1883569b56b114dc4224b727f",
   "RetinexTapetum/project_standards.py": "fd7a46e60e2dbbed4ee6e8876602031d00d243bfd4cc20eba4e73abac0045e7a",
