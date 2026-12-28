@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 import torch
 from model import RetinexTapetum,TapetumAttention
-from joint_losses import joint_objective,WEIGHTS
+from joint_losses import joint_objective,WEIGHTS,LOSS_PROTOCOL
 import evaluate_metrics as ev
 
 HERE=Path(__file__).resolve().parent
@@ -119,8 +119,8 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
     items=pairs(dataset,'Train');ids=list(items);random.Random(seed).shuffle(ids)
     n=max(1,round(len(ids)*.1));tr,va=ids[n:],ids[:n]
     if not tr:raise ValueError('Need at least two Train pairs')
-    protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
-          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T global context calculated before crop; H 4->32->32->1 dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
+    protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
+          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T global context calculated before crop; H 12->48->48->48->48->1 contrast-rich dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset.name)
     if out.exists() and not overwrite:
         if (out/'complete.json').is_file():raise FileExistsError('Completed checkpoint preserved; choose overwrite')
@@ -144,14 +144,14 @@ def train(dataset,out,epochs=100,batch_size=16,crop=96,seed=42,lr=.0001,base=64,
     for epoch in range(first,epochs):
         model.train();scores=[];groups={}
         for x,y,context in batch(tr,batch_size,crop,seed,epoch,device):
-            opt.zero_grad(set_to_none=True);v=model(x,y,attention_context=context);loss,terms=joint_objective(v,x,y);loss.backward()
+            opt.zero_grad(set_to_none=True);v=model(x,y,attention_context=context);loss,terms=joint_objective(v,x,y,model.tapetum_net,context);loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True);opt.step()
             scores.append(float(loss.detach()))
             for k,z in terms.items():groups.setdefault(k,[]).append(z)
         model.eval();vals=[]
         with torch.no_grad():
             for k,p,q in va:
-                x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context);loss,_=joint_objective(v,x,y);vals.append(float(loss))
+                x,y,context=center(p,q,crop,device);v=model(x,y,attention_context=context);loss,_=joint_objective(v,x,y,model.tapetum_net,context);vals.append(float(loss))
         val=statistics.mean(vals);history.append(dict(epoch=epoch+1,train=statistics.mean(scores),validation=val,
                                                   losses={k:statistics.mean(v) for k,v in groups.items()}))
         improved=val<best;best=min(best,val)
@@ -199,7 +199,7 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
     if device=='cuda' and not torch.cuda.is_available():raise RuntimeError('GPU required')
     if out.exists() and not overwrite:raise FileExistsError('Existing results preserved')
     done=json.loads((weights/'complete.json').read_text());proto=done['protocol']
-    if proto['architecture']!=RetinexTapetum.ARCHITECTURE or proto['sources']!=sources() or sha(weights/'best.pt')!=done['best_sha']:raise ValueError('Checkpoint or source differs')
+    if proto['architecture']!=RetinexTapetum.ARCHITECTURE or proto.get('loss_protocol')!=LOSS_PROTOCOL or proto['sources']!=sources() or sha(weights/'best.pt')!=done['best_sha']:raise ValueError('Checkpoint architecture, loss protocol, source or hash differs; use the exact training source for historical weights')
     state=torch.load(weights/'best.pt',map_location=device,weights_only=True)
     if state['protocol']!=proto:raise ValueError('Checkpoint protocol differs')
     m=RetinexTapetum(base=proto['base']).to(device)
@@ -231,7 +231,7 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
     if 'performance' in metrics:summary['FPS']=1000*len(timing)/sum(timing)
     for name,data in [('per_image.csv',rows),('summary.csv',[summary])]:
         with (stage/name).open('w',newline='') as f:w=csv.DictWriter(f,fieldnames=list(data[0]));w.writeheader();w.writerows(data)
-    atomic_json(stage/'protocol.json',dict(source=proto['sources'],metric_source=EVAL_PIN,paired=paired,metrics=metrics,
+    atomic_json(stage/'protocol.json',dict(source=proto['sources'],loss_protocol=proto['loss_protocol'],metric_source=EVAL_PIN,paired=paired,metrics=metrics,
         metric_convention='RGB 8-bit exports; noise relative luminance RMS proxy on common input mask; no target in inference',
         model_training=proto,checkpoint_hashes={'best.pt':done['best_sha']},test=receipts,intermediate_png=png,
         timing_protocol='One warmup then full model inference; batch 1; CUDA synchronized; no IO'))

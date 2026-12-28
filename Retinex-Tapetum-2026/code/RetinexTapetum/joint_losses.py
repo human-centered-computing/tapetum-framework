@@ -1,11 +1,14 @@
-"""Single joint objective. The component labels identify purposes, not isolated optimizers."""
+"""Joint objective with a detached RGB-Tapetum structure/texture auxiliary branch."""
 import torch
 import torch.nn.functional as F
 from losses import charbonnier_loss,ssim_loss,chroma_consistency_loss,illumination_smoothness_loss,rgb_to_luminance
 
+LOSS_PROTOCOL="joint-rgb-tapetum-structure-v1"
+
 WEIGHTS={
  'Decomposition':{'recon_low':1.,'recon_high':1.,'cross_low':.001,'cross_high':.001,'smooth_low':.1,'smooth_high':.1,'reflectance':.01},
- 'RGB':{'charbonnier':1.,'ssim':.35,'chroma':.12,'attention_target':.10},
+ 'RGB':{'charbonnier':1.,'ssim':.35,'chroma':.12},
+ 'RGBTapetum':{'ssim':.65,'attention_target':1.,'lab_chroma':1.,'color_residual':.1,'multiscale_gradient':.2},
  'Spatial':{'luminance_charbonnier':1.,'luminance_ssim':.35,'illumination_smoothness':.06,'spatial_target':.5},
  'Refinement':{'charbonnier':1.,'ssim':.35}
 }
@@ -20,15 +23,76 @@ def retinex_smooth(i,r):
     return sum((gradient(i,d)*torch.exp(-10*F.avg_pool2d(gradient(gray,d),3,stride=1,padding=1,count_include_pad=False))).mean()
                for d in ('x','y'))
 
-def attention_target_loss(out, normal):
-    # Fixed physical target for T only: no target gradient flows into R/L/H.
+def attention_target_loss(out, normal, eps=.001):
+    """Confidence-weighted feasible oracle for T, with target and weights detached.
+
+    A near-zero channel response slope or an unattainable reference (raw
+    target outside [0,1]) contributes no oracle MSE; reconstruction losses
+    still supervise such pixels.
+    """
     with torch.no_grad():
         r, l, lam = (out[k] for k in ('reflectance_low','illumination_low','lambda_map'))
         slope = r * lam
-        valid = slope.abs() > 1e-6
-        target = torch.where(valid, ((normal-r*l)/torch.where(valid,slope,torch.ones_like(slope))).clamp(0,1),
-                             torch.ones_like(slope))
-    return (out['tapetum_attention']-target).square().mean()
+        valid_slope = slope.abs() > 1e-6
+        raw = (normal - r * l) / torch.where(valid_slope, slope, torch.ones_like(slope))
+        valid = valid_slope & (raw >= 0) & (raw <= 1)
+        target = raw.clamp(0,1)
+        confidence = torch.where(valid, slope.square()/(slope.square()+eps), torch.zeros_like(slope))
+    return ((out['tapetum_attention']-target).square()*confidence).sum()/confidence.sum().clamp_min(1e-8)
+
+
+def srgb_to_lab(x):
+    """Differentiable D65 CIE L*a*b*, scaled by 100 as in the structure pilot."""
+    lin = torch.where(x>.04045, ((x+.055)/1.055).clamp_min(1e-8).pow(2.4), x/12.92)
+    matrix=x.new_tensor([[.4124564,.3575761,.1804375],
+                         [.2126729,.7151522,.0721750],
+                         [.0193339,.1191920,.9503041]])
+    xyz=torch.einsum('ij,bjhw->bihw',matrix,lin)/x.new_tensor([.95047,1.,1.08883]).view(1,3,1,1)
+    t=xyz.clamp_min(1e-9)
+    f=torch.where(t>(6/29)**3,t.pow(1/3),t/(3*(6/29)**2)+4/29)
+    return torch.cat([(116*f[:,1:2]-16)/100,
+                      5*(f[:,0:1]-f[:,1:2]),
+                      2*(f[:,1:2]-f[:,2:3])],1)
+
+
+def lab_chroma_loss(pred,normal):
+    return (srgb_to_lab(pred)[:,1:]-srgb_to_lab(normal)[:,1:]).abs().mean()
+
+
+def color_residual_loss(pred,normal):
+    """Match reference chromatic differences and global RGB means."""
+    chroma=lambda x:x-rgb_to_luminance(x)
+    return (chroma(pred)-chroma(normal)).abs().mean()+.5*(pred.mean((-2,-1))-normal.mean((-2,-1))).abs().mean()
+
+
+def signed_gradient_loss(pred,normal):
+    return .5*sum((torch.diff(pred,dim=d)-torch.diff(normal,dim=d)).abs().mean() for d in (-2,-1))
+
+
+def multiscale_signed_gradient_loss(pred,normal):
+    """Reference-aligned signed RGB differences at 1, 2, and 4 pixel scales."""
+    return sum(signed_gradient_loss(F.avg_pool2d(pred,k),F.avg_pool2d(normal,k))/3 for k in (1,2,4)
+               if min(pred.shape[-2:])>=2*k)
+
+
+def rgb_tapetum_auxiliary(out,low,normal,tapetum_net,attention_context=None):
+    """Isolate the new RGB supervision gradient to T's CNN.
+
+    Recompute the same attention with detached R/L/D/input/context; the
+    auxiliary reconstruction also uses detached Lambda. No gradients reach
+    DecomNet, LambdaMap or Refinement from these terms. Inference is unchanged.
+    Original shared RGB reconstruction terms remain in joint_objective.
+    """
+    r,l,d,lam=(out[k].detach() for k in ('reflectance_low','illumination_low','dark_prior','lambda_map'))
+    context=attention_context.detach() if attention_context is not None else None
+    t=tapetum_net(low.detach(),l,r,d,context)
+    base=r*(l+lam*t)
+    y=normal.detach()
+    oracle=dict(reflectance_low=r,illumination_low=l,lambda_map=lam,tapetum_attention=t)
+    return dict(ssim=ssim_loss(base,y),attention_target=attention_target_loss(oracle,y),
+                lab_chroma=lab_chroma_loss(base,y),color_residual=color_residual_loss(base,y),
+                multiscale_gradient=multiscale_signed_gradient_loss(base,y))
+
 
 def spatial_target_loss(out, normal):
     """Detached optimal shared signed H for fixed R, L and T (T=1 in H ablation).
@@ -51,7 +115,7 @@ def spatial_target_loss(out, normal):
     return ((out['spatial_strength']-target).square()*confidence).mean()
 
 
-def joint_objective(out,low,normal):
+def joint_objective(out,low,normal,tapetum_net,attention_context=None):
     r,l,rh,lh=(out[k] for k in ('reflectance_low','illumination_low','reflectance_high','illumination_high'))
     base=out['base_enhanced'];final=out['raw_enhanced']
     y,yn=rgb_to_luminance(base),rgb_to_luminance(normal)
@@ -59,7 +123,8 @@ def joint_objective(out,low,normal):
        'Decomposition':{'recon_low':(r*l-low).abs().mean(),'recon_high':(rh*lh-normal).abs().mean(),
           'cross_low':(rh*l-low).abs().mean(),'cross_high':(r*lh-normal).abs().mean(),
           'smooth_low':retinex_smooth(l,r),'smooth_high':retinex_smooth(lh,rh),'reflectance':(r-rh).abs().mean()},
-       'RGB':{'charbonnier':charbonnier_loss(base,normal),'ssim':ssim_loss(base,normal),'chroma':chroma_consistency_loss(base,normal),'attention_target':attention_target_loss(out,normal)},
+       'RGB':{'charbonnier':charbonnier_loss(base,normal),'ssim':ssim_loss(base,normal),'chroma':chroma_consistency_loss(base,normal)},
+       'RGBTapetum':rgb_tapetum_auxiliary(out,low,normal,tapetum_net,attention_context),
        'Spatial':{'luminance_charbonnier':charbonnier_loss(y,yn),'luminance_ssim':ssim_loss(y,yn),'illumination_smoothness':illumination_smoothness_loss(out['illumination_t'],low),'spatial_target':spatial_target_loss(out,normal)},
        'Refinement':{'charbonnier':charbonnier_loss(final,normal),'ssim':ssim_loss(final,normal)}
     }

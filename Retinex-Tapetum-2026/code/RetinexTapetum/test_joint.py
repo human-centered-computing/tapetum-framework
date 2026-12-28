@@ -25,7 +25,8 @@ class Joint(unittest.TestCase):
         torch.testing.assert_close(o['illumination_t'],l+h*torch.where(h<0,l.amin(1,keepdim=True),1-l.amax(1,keepdim=True))*t)
         self.assertTrue(torch.all((o['tapetum_attention']>=0)&(o['tapetum_attention']<=1)))
         self.assertEqual(o['enhanced'].shape,x.shape)
-        loss,terms=w.joint_objective(o,x,y);loss.backward()
+        loss,terms=w.joint_objective(o,x,y,m.tapetum_net);loss.backward()
+        self.assertIn("RGBTapetum",terms)
         for name in ('decom_net','tapetum_net','lambda_map_net','refine_net'):
             ps=list(getattr(m,name).parameters())
             self.assertTrue(all(p.grad is not None and p.grad.isfinite().all() for p in ps),name)
@@ -45,7 +46,51 @@ class Joint(unittest.TestCase):
         loss=attention_target_loss(learned,torch.rand_like(x))
         self.assertTrue(torch.isfinite(loss))
         import workflow as w
-        self.assertIn('attention_target',w.WEIGHTS['RGB'])
+        self.assertIn('attention_target',w.WEIGHTS['RGBTapetum'])
+    def test_rgb_tapetum_auxiliary_gradient_isolation(self):
+        from joint_losses import rgb_tapetum_auxiliary,WEIGHTS
+        from model import TapetumAttention
+        torch.manual_seed(42)
+        m=RetinexTapetum(base=8)
+        x=torch.rand(2,3,23,25,requires_grad=True);y=torch.rand_like(x,requires_grad=True)
+        c=TapetumAttention.global_features(x)
+        o=m(x,y,attention_context=c)
+        terms=rgb_tapetum_auxiliary(o,x,y,m.tapetum_net,c)
+        self.assertEqual(set(terms),set(WEIGHTS['RGBTapetum']))
+        aux=sum(WEIGHTS['RGBTapetum'][k]*v for k,v in terms.items())
+        aux.backward()
+        for name in ('decom_net','lambda_map_net','refine_net'):
+            self.assertTrue(all(p.grad is None for p in getattr(m,name).parameters()),name)
+        self.assertIsNone(x.grad);self.assertIsNone(y.grad)
+        grads=[p.grad for p in m.tapetum_net.parameters()]
+        self.assertTrue(all(g is not None and torch.isfinite(g).all() for g in grads))
+        self.assertTrue(any(g.abs().sum()>0 for g in grads))
+    def test_feasible_oracle_and_signed_texture(self):
+        from joint_losses import attention_target_loss,multiscale_signed_gradient_loss,srgb_to_lab,lab_chroma_loss
+        # Four spatial elements: feasible target 0.25, out of range target,
+        # negative target, zero slope. Only the first receives supervision.
+        r=torch.full((1,3,1,4),.8,requires_grad=True);l=torch.full_like(r,.4,requires_grad=True)
+        lam=torch.tensor([.4,.4,.4,0.]).reshape(1,1,1,4).requires_grad_()
+        t=torch.full_like(r,.5,requires_grad=True)
+        normal=torch.tensor([.4,1.,.1,.32]).reshape(1,1,1,4).expand_as(r)
+        out=dict(reflectance_low=r,illumination_low=l,lambda_map=lam,tapetum_attention=t)
+        loss=attention_target_loss(out,normal);self.assertAlmostEqual(float(loss),.0625,places=6);loss.backward()
+        self.assertTrue(torch.all(t.grad[:,:,:,0]>0))
+        self.assertEqual(float(t.grad[:,:,:,1:].abs().sum()),0.)
+        self.assertIsNone(r.grad);self.assertIsNone(l.grad);self.assertIsNone(lam.grad)
+        z=torch.zeros_like(lam);new_t=torch.full_like(t,.3,requires_grad=True)
+        out.update(lambda_map=z,tapetum_attention=new_t)
+        zero=attention_target_loss(out,normal);zero.backward();self.assertEqual(float(zero),0.);self.assertEqual(float(new_t.grad.abs().sum()),0.)
+        x=torch.rand(1,3,16,16,requires_grad=True)
+        self.assertEqual(float(multiscale_signed_gradient_loss(x,x)),0.)
+        flipped=1-x.detach()
+        g=multiscale_signed_gradient_loss(x,flipped)
+        self.assertGreater(float(g),0.)
+        c=lab_chroma_loss(x,flipped);self.assertGreater(float(c),0.)
+        (g+c).backward();self.assertTrue(torch.isfinite(x.grad).all())
+        lab=srgb_to_lab(torch.zeros(1,3,2,2))
+        self.assertLess(float(lab.abs().max()),1e-5)
+
     def test_signed_spatial_endpoints(self):
         from model import LambdaMap
         class Constant(torch.nn.Module):
@@ -132,7 +177,10 @@ class Joint(unittest.TestCase):
                     Image.fromarray((x.astype(float)*2.6).clip(0,255).astype(np.uint8)).save(d/split/'Normal'/f'{k}.png')
             weights=p/'models'/'checkpoints';results=p/'results'
             w.train(d,weights,epochs=1,batch_size=2,crop=16,base=8,png=True,device='cpu')
-            self.assertTrue((weights/'complete.json').is_file());self.assertTrue(list(weights.rglob('Preview.png')));self.assertTrue(list(weights.rglob('Preview-Formulas.png')))
+            self.assertTrue((weights/'complete.json').is_file());
+            import json
+            manifest=json.loads((weights/'complete.json').read_text());self.assertEqual(manifest['protocol']['loss_protocol'],w.LOSS_PROTOCOL);
+            self.assertIn('RGBTapetum',manifest['history'][0]['losses']);self.assertTrue(list(weights.rglob('Preview.png')));self.assertTrue(list(weights.rglob('Preview-Formulas.png')))
             w.test(d,weights,results,True,('psnr','ssim','visual','performance'),png=True,device='cpu')
             self.assertTrue((results/'Images'/'0'/'RGBAttentionMap.png').is_file())
             self.assertTrue((results/'summary.csv').is_file())
