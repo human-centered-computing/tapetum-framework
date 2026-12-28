@@ -24,7 +24,7 @@ def run(dataset,checkpoint,out,epochs=100,alpha=1.,gradient=0.,color=0.,mode='li
     b=torch.load(checkpoint,map_location=device,weights_only=True);p=b['protocol']
     if b.get('phase')!='base':raise ValueError('Input must be a Base-stage best checkpoint')
     if w.checkpoint_attention_hf(p):raise ValueError('Current T25 architecture required')
-    data=w.pairs(dataset,'Train');random.Random(p['seed']).shuffle(data)
+    data=w.pairs(dataset,'Train');random.Random(p.get('split_seed',p['seed'])).shuffle(data)
     n=max(1,round(len(data)*.1));va,tr=data[:n],data[n:]
     if w.fingerprint(tr)!=p['train'] or w.fingerprint(va)!=p['validation']:raise ValueError('Train/validation differs from frozen Base')
     m=w.RetinexTapetum(base=p['base'],attention_high_frequency=False).to(device)

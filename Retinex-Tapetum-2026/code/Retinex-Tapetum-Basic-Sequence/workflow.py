@@ -189,10 +189,10 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
     if refinement_head not in ('original','cnn64') or residual_mode not in ('tanh','linear'):raise ValueError('Invalid model choice')
     if min(epochs,batch_size,base)<1 or crop<16 or not 0<lr:raise ValueError('Invalid settings')
     if device=='cuda' and not torch.cuda.is_available():raise RuntimeError('GPU required')
-    items=pairs(dataset,'Train');ids=list(items);random.Random(seed).shuffle(ids)
+    items=pairs(dataset,'Train');ids=list(items);random.Random(42).shuffle(ids)
     n=max(1,round(len(ids)*.1));tr,va=ids[n:],ids[:n]
     if not tr:raise ValueError('Need at least two Train pairs')
-    protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation=fingerprint(va),epochs=epochs,
+    protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation=fingerprint(va),split_seed=42,epochs=epochs,
           batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T 25->64->64->3; global context calculated before crop; signed Wiener HF only in Refinement; Tapetum edge-aware noise weight 0.05; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset_label(dataset))
     chosen=load_profile(profile,dataset_label(dataset))

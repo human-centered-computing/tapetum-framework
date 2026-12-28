@@ -44,7 +44,9 @@ def as_array(x):
 def checkpoint_identity(folder,train_fp):
     done=json.loads((folder/'complete.json').read_text())
     proto=done['protocol']
-    if proto['channels']!=3 or proto['train']!=train_fp or proto['workflow_sha256']!=full.sha(FULL) or proto['upstream']!=full.UPSTREAM_REV:
+    fit=proto['train'];val=proto.get('validation',{})
+    if set(fit)&set(val):raise ValueError('Overlapping frozen Train/validation identities')
+    if proto['channels']!=3 or (fit!=train_fp and {**fit,**val}!=train_fp) or proto['workflow_sha256']!=full.sha(FULL) or proto['upstream']!=full.UPSTREAM_REV:
         raise ValueError('Frozen full 3C checkpoint or Train provenance mismatch')
     files={}
     for phase in ('Decom','Relight'):
@@ -71,7 +73,7 @@ class Frozen:
 
 def partitions(items,seed,ratio):
     if len(items)<2 or not 0<ratio<.5:raise ValueError('Invalid validation split')
-    items=list(items);random.Random(seed).shuffle(items);n=max(1,min(len(items)-1,round(len(items)*ratio)))
+    items=list(items);random.Random(42).shuffle(items);n=max(1,min(len(items)-1,round(len(items)*ratio)))
     return items[n:],items[:n]
 
 def make_inputs(x,frozen,a,mode):
@@ -285,6 +287,7 @@ def main():
     print('Dataset identity verified; restoring frozen 3C',flush=True)
     if {tuple(v) for v in train_fp.values()}&{tuple(v) for v in test_fp.values()}:raise ValueError('Train/Test overlap')
     identity=checkpoint_identity(a.frozen_model,train_fp);tr,va=partitions(tr,a.seed,a.val_ratio)
+    if identity['protocol'].get('validation') and (identity['protocol']['train']!=full.fingerprint(tr) or identity['protocol']['validation']!=full.fingerprint(va)):raise ValueError('Frozen Base split differs from refinement split')
     protocol=cfg(a,identity,tr,va)
     frozen=Frozen(identity,a.upstream_cache,a.seed)
     try:
