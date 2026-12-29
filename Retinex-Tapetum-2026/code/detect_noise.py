@@ -180,12 +180,12 @@ def _display(rows, headers, inputs, model):
     print("Δ Noise₁ = Normal − Input | Δ Noise₂ = seçilen model − RetinexNet")
     for row in rows:
         a, b = inputs[row["Görüntü"]]
-        paths = (a / "Input.png", a / "Normal.png", a / "Enhanced.png", b / "Enhanced.png")
-        labels = ("Input", "Normal", "RetinexNet", model)
+        paths = (a / "Input.png", a / "Enhanced.png", b / "Enhanced.png", a / "Normal.png")
+        labels = ("Input", "RetinexNet", model, "Normal")
         canvas = Image.new("RGB", (1280, 288), "white")
         draw = ImageDraw.Draw(canvas)
         draw.text((8, 5), f"Image {row['Görüntü']} | delta PSNR {row['Δ PSNR ↑']:+.2f} | delta SSIM {row['Δ SSIM ↑']:+.3f} | delta LPIPS {row['Δ LPIPS ↓']:+.3f}", fill="black")
-        for j, (path, label, noise_header) in enumerate(zip(paths, labels, ("Input", "Normal", "RetinexNet", model))):
+        for j, (path, label, noise_header) in enumerate(zip(paths, labels, ("Input", "RetinexNet", model, "Normal"))):
             with Image.open(path) as image:
                 image = image.convert("RGB")
                 image.thumbnail((312, 230), Image.Resampling.LANCZOS)
