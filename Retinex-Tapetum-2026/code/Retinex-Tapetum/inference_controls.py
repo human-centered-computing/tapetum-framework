@@ -27,7 +27,7 @@ def infer(model,low,selected):
         clean_R,clean_L,hf=R,L,torch.zeros_like(D)
     if not selected['wiener_high_frequency']:hf=torch.zeros_like(hf)
     if selected['rgb_attention']:
-        T=model.tapetum_net(low,L,R,D,frequency_high=hf)
+        T=model.tapetum_net(low,L,D,frequency_high=hf)
     else:
         T=torch.ones_like(L)
     if selected['spatial_amplification']:

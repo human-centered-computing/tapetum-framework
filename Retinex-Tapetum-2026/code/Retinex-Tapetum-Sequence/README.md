@@ -1,5 +1,7 @@
 # Retinex-Tapetum-Sequence
 
+**Current comparison contract (T22):** direct reflectance removed from RGB attention, which receives low RGB (3), illumination RGB (3), darkness (1), RGB-derived features (15): 22→64→64→3. T25/HF26 descriptions below refer to historical releases. Spatial amplification and shared Refinement are unchanged.
+
 Güncel model adı: `Retinex-Tapetum-Sequence`. Refinement içeren model. Eğitim / test: `standard_panel.py`; normal eğitim devam eder, reset tarihli yedekle baştan başlar. Aşağıdaki eski deney notları tarihsel bağlamdır.
 
 # RetinexTapetum — Joint end-to-end model

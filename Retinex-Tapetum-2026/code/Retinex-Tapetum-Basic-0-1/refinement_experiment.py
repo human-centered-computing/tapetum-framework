@@ -23,7 +23,7 @@ def run(dataset,checkpoint,out,epochs=100,alpha=1.,gradient=0.,color=0.,mode='li
     if out.exists() and not overwrite:raise FileExistsError('Prior model preserved; use a new experiment output')
     b=torch.load(checkpoint,map_location=device,weights_only=True);p=b['protocol']
     if b.get('phase')!='base':raise ValueError('Input must be a Base-stage best checkpoint')
-    if w.checkpoint_attention_hf(p):raise ValueError('Current T25 architecture required')
+    if w.checkpoint_attention_hf(p):raise ValueError('Current T22 architecture required')
     tr=w.pairs(dataset,'Train');va=[]
     print(f'Official split: {len(tr)} Train pairs; 0 held out for validation',flush=True)
     if w.fingerprint(tr)!=p['train'] or w.fingerprint(va)!=p['validation']:raise ValueError('Train/validation differs from frozen Base')

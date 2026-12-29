@@ -196,7 +196,7 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
     # Official split: every Train pair is eligible for fitting; Test is not read by training.
     print(f'Official split: {len(tr)} Train pairs; 0 held out for validation',flush=True)
     protocol=dict(spatial_range=[0,1],architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation={},checkpoint_selection='terminal_epoch',data_split='official_train_test',epochs=epochs,
-          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*(1-max_RGB(L)); H=sigmoid(z), range [0,1]; H,G,Lambda are one spatial channel; T 25->64->64->3; global context calculated before crop; signed Wiener HF only in Refinement; Tapetum edge-aware noise weight 0.05; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached nonnegative least-squares target",weights=WEIGHTS,sources=sources(),
+          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*(1-max_RGB(L)); H=sigmoid(z), range [0,1]; H,G,Lambda are one spatial channel; T 22->64->64->3 (no R input); global context calculated before crop; signed Wiener HF only in Refinement; Tapetum edge-aware noise weight 0.05; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached nonnegative least-squares target",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset_label(dataset))
     chosen=load_profile(profile,dataset_label(dataset))
     from copy import deepcopy

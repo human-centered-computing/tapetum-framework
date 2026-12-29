@@ -191,7 +191,7 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
     # Official split: every Train pair is eligible for fitting; Test is not read by training.
     print(f'Official split: {len(tr)} Train pairs; 0 held out for validation',flush=True)
     protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation={},checkpoint_selection='terminal_epoch',data_split='official_train_test',epochs=epochs,
-          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="clip(L+T,0,1); T from 25-channel input including darkness prior; no spatial multiplier",weights=WEIGHTS,sources=sources(),
+          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="clip(L+T,0,1); T from 22-channel input (no direct R) including darkness prior; no spatial multiplier",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset_label(dataset),ablation_variant='attention-only')
     chosen=load_profile(profile,dataset_label(dataset))
     from copy import deepcopy

@@ -19,3 +19,5 @@ New requested loss combination: `--ssim-weight 1 --edge-noise-weight 1 --mode li
 Latest full experiment: `--head cnn64 --mode linear --ssim-weight 1 --edge-noise-weight 1 --epochs 100` (CLI defaults). The new 13→64→64→3 CNN has 44,675 trainable parameters; zero-initialized last layer starts with no correction. The historical original head is available with `--head original` for ablation.
 
 Colab training selector: "Tümünü yeniden eğit" runs both Base and the new 64-channel Refinement from scratch (100 + 100 defaults); "Yalnız Refinement yeniden eğit" selects a verified Base checkpoint and trains only the new head. Independent test and automatic Base/Enhanced measurements are retained.
+
+Current canonical attention input is T22: low RGB + L + D + 15 RGB-derived channels; no R input. Old T25 weights are incompatible.

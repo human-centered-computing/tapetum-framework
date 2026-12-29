@@ -82,7 +82,7 @@ def rgb_tapetum_auxiliary(out,low,normal,tapetum_net,attention_context=None):
     """
     r,l,d,lam=(out[k].detach() for k in ('reflectance_low','illumination_low','dark_prior','lambda_map'))
     context=attention_context.detach() if attention_context is not None else None
-    t=tapetum_net(low.detach(),l,r,d,context,frequency_high=out['frequency_high'].detach())
+    t=tapetum_net(low.detach(),l,d,context,frequency_high=out['frequency_high'].detach())
     base=r*(l+lam*t)
     y=normal.detach()
     oracle=dict(reflectance_low=r,illumination_low=l,lambda_map=lam,tapetum_attention=t)
@@ -143,7 +143,7 @@ def tapetum_noise_auxiliary(out,low,normal,tapetum_net,lambda_net,attention_cont
     r,l,d=(out[key].detach() for key in ('reflectance_low','illumination_low','dark_prior'))
     x=low.detach()
     ctx=attention_context.detach() if attention_context is not None else None
-    t=tapetum_net(x,l,r,d,ctx,frequency_high=out['frequency_high'].detach())
+    t=tapetum_net(x,l,d,ctx,frequency_high=out['frequency_high'].detach())
     lam=lambda_net(l,d,x)
     return edge_aware_noise_loss(r*(l+lam*t),x,normal.detach())
 
