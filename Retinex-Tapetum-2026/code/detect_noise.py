@@ -149,8 +149,13 @@ def analyze(root, model, dataset, evaluate_path=None, device=None, save=True, sh
     print(f"{model} | {dataset}: {len(rows)}/{expected} gürültüsü artan; {near}/{len(rows)} normal ölçümüne yaklaşan.")
     print("Kayıtlı ölçümlere göre maksimum yeniden hesaplama farkları:",
           {name: max(vals) if vals else None for name, vals in errors.items()})
+    comparison = result_root / "Compare" / "Noise"
+    visual_dir = comparison / "Visuals" if save else None
+    if save or show:
+        _display(rows, headers, inputs, model, visual_dir=visual_dir, show=show)
     if save:
-        out = result_root / "noise_reference_comparison.csv"
+        comparison.mkdir(parents=True, exist_ok=True)
+        out = comparison / "noise_reference_comparison.csv"
         temp = out.with_suffix(".tmp")
         with temp.open("w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=headers + ["Normal referansa uzaklık değişimi"])
@@ -158,14 +163,15 @@ def analyze(root, model, dataset, evaluate_path=None, device=None, save=True, sh
             writer.writerows(rows)
         temp.replace(out)
         print("Analiz kaydı:", out)
-    if show:
-        _display(rows, headers, inputs, model)
     return rows
 
 
-def _display(rows, headers, inputs, model):
-    from IPython.display import HTML, display
+def _display(rows, headers, inputs, model, visual_dir=None, show=True):
     from PIL import Image, ImageDraw
+    if show:
+        from IPython.display import HTML, display
+    if visual_dir is not None:
+        visual_dir.mkdir(parents=True, exist_ok=True)
     parts = ["<table><thead><tr>" + "".join(f"<th>{html.escape(x)}</th>" for x in headers) + "</tr></thead><tbody>"]
     for row in rows:
         values = []
@@ -176,8 +182,9 @@ def _display(rows, headers, inputs, model):
         bold = ' style="font-weight:bold"' if row["Δ Noise₁"] < 0 else ""
         parts.append(f"<tr{bold}>" + "".join(values) + "</tr>")
     parts.append("</tbody></table>")
-    display(HTML("".join(parts)))
-    print("Δ Noise₁ = Normal − Input | Δ Noise₂ = seçilen model − RetinexNet")
+    if show:
+        display(HTML("".join(parts)))
+        print("Δ Noise₁ = Normal − Input | Δ Noise₂ = seçilen model − RetinexNet")
     for row in rows:
         a, b = inputs[row["Görüntü"]]
         paths = (a / "Input.png", a / "Enhanced.png", b / "Enhanced.png", a / "Normal.png")
@@ -191,4 +198,12 @@ def _display(rows, headers, inputs, model):
                 image.thumbnail((312, 230), Image.Resampling.LANCZOS)
                 canvas.paste(image, (j * 320 + (320-image.width)//2, 54))
             draw.text((j*320+5, 30), f"{label} | Noise {row[noise_header]:.2f}", fill="black")
-        display(canvas)
+        if visual_dir is not None:
+            path = visual_dir / (row["Görüntü"] + ".png")
+            temp = path.with_suffix(".tmp")
+            canvas.save(temp, format="PNG")
+            temp.replace(path)
+        if show:
+            display(canvas)
+    if visual_dir is not None:
+        print(f"{len(rows)} karşılaştırma görseli kaydedildi: {visual_dir}")
