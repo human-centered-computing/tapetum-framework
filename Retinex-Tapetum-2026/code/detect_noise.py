@@ -206,4 +206,8 @@ def _display(rows, headers, inputs, model, visual_dir=None, show=True):
         if show:
             display(canvas)
     if visual_dir is not None:
+        expected = {row["Görüntü"] + ".png" for row in rows}
+        for previous in visual_dir.glob("*.png"):
+            if previous.name not in expected and previous.is_file():
+                previous.unlink()  # only stale generated diagnostic montages
         print(f"{len(rows)} karşılaştırma görseli kaydedildi: {visual_dir}")
