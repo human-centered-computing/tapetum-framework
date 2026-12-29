@@ -20,12 +20,12 @@ class DecomNet(nn.Module):
         return torch.sigmoid(self.out(self.body(self.head(x)))).split(3,dim=1)
 
 class TapetumAttention(nn.Module):
-    """Local RGB attention with full low-image context and signed Wiener detail."""
+    """RGB attention from low RGB, illumination, darkness and 15 RGB features; no reflectance input."""
     def __init__(self, high_frequency=False):
         super().__init__()
         self.high_frequency = high_frequency
         self.net = nn.Sequential(
-            nn.Conv2d(26 if high_frequency else 25, 64, kernel_size=3, padding=1),
+            nn.Conv2d(23 if high_frequency else 22, 64, kernel_size=3, padding=1),
             nn.LeakyReLU(0.1),
             nn.Conv2d(64, 64, kernel_size=3, padding=1),
             nn.LeakyReLU(0.1),
@@ -43,13 +43,13 @@ class TapetumAttention(nn.Module):
         quantiles = torch.quantile(intensity, x.new_tensor([0.1, 0.5, 0.9]), dim=1).T
         return torch.cat([mean, std, quantiles], dim=1).view(x.shape[0], 9, 1, 1)
 
-    def forward(self, x, L, R, D, context=None, *, frequency_high=None):
+    def forward(self, x, L, D, context=None, *, frequency_high=None):
         if context is None:
             context = self.global_features(x)
         chroma = x / (x.mean(dim=1, keepdim=True) + 0.025)
         local = F.avg_pool2d(x, 7, stride=1, padding=3, count_include_pad=False)
         context = context.expand(-1, -1, x.shape[-2], x.shape[-1])
-        features = [x, L, R, D, chroma, local, context]
+        features = [x, L, D, chroma, local, context]
         if self.high_frequency:
             if frequency_high is None or frequency_high.shape != D.shape:
                 raise ValueError("RGB Tapetum requires one aligned signed Wiener high-frequency channel")
@@ -57,7 +57,7 @@ class TapetumAttention(nn.Module):
         return torch.sigmoid(self.net(torch.cat(features, dim=1)))
 
 class RetinexTapetum(nn.Module):
-    ARCHITECTURE="independent-decom-attention-width64-v2"
+    ARCHITECTURE="independent-decom-attention-width64-v2-t22-no-r"
     def __init__(self,base=64,attention_high_frequency=False):
         super().__init__()
         if base!=64 or attention_high_frequency:raise ValueError("Independent Basic model uses fixed 64-channel architecture")
@@ -67,7 +67,7 @@ class RetinexTapetum(nn.Module):
         if refinement_enabled:raise ValueError("This independent Basic has no Refinement")
         R,L=self.decom_net(low)
         D=(1-rgb_to_luminance(L)).clamp(0,1)
-        T=self.tapetum_net(low,L,R,D,attention_context)
+        T=self.tapetum_net(low,L,D,attention_context)
         Lt=(L+T).clamp(0,1)
         active_maps={"tapetum_attention":T}
         base=R*Lt

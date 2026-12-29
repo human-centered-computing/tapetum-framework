@@ -73,14 +73,10 @@ STAGED_V1_SOURCE['losses.py']='50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c9
 PREVIOUS_STANDARD_SOURCES.append({'model.py': 'c622d1931d382ec4660dbcd5b99f288dc3c157f832780b2f5f9f3e450678cdb4', 'joint_losses.py': '507a31cf24aded76df96fb8e99d52fc15d46552b9b60859538a945133869b07a', 'losses.py': '50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6', 'config.py': 'fa703e41011b73ac89ecc46995a9d57e388331a38a99c7b97d858bade8b465c9', 'config/config.py': '0e96136d20c89c7db053b5da924b5a493684b29ef6a656eb0e8bb92cdf035921', 'workflow.py': '8af86869bb4789b2b283c22f57546a2ff29f78da84a686951c21b98a03fb9233', 'evaluate_metrics.py': '63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae', 'refinement_experiment.py': '8f733c063e8772659efe354e8524a1b165e4a08795a95001ee17e8ff5f8e60e4'})
 
 def checkpoint_attention_hf(proto):
-    """Return True for historical HF26; False for exact current and historical 25-channel sources."""
-    if proto['architecture']==RetinexTapetum.ARCHITECTURE and ((proto.get('loss_protocol') in (LOSS_PROTOCOL,STAGED_LOSS_PROTOCOL,REFINEMENT_EXPERIMENT_PROTOCOL,SEQUENCE_LOSS_PROTOCOL,BASE_ONLY_PROTOCOL) and (proto['sources']==sources() or proto['sources'] in PREVIOUS_STANDARD_SOURCES)) or (proto.get('loss_protocol')==LOSS_PROTOCOL and proto['sources']==V7_SOURCE) or (proto.get('loss_protocol') in (LOSS_PROTOCOL,STAGED_LOSS_PROTOCOL) and proto['sources']==STAGED_V1_SOURCE)):
+    """T22 current checkpoints only; previous T25/HF26 weights require their pinned release."""
+    if proto.get('architecture')==RetinexTapetum.ARCHITECTURE and proto.get('loss_protocol') in (LOSS_PROTOCOL,STAGED_LOSS_PROTOCOL,REFINEMENT_EXPERIMENT_PROTOCOL,SEQUENCE_LOSS_PROTOCOL,BASE_ONLY_PROTOCOL) and proto.get('sources')==sources():
         return False
-    if proto['architecture']==RetinexTapetum.HF26_ARCHITECTURE and proto.get('loss_protocol')=='joint-rgb-tapetum-structure-chroma1-v2' and proto['sources']==HF26_SOURCE:
-        return True
-    if proto['architecture']==RetinexTapetum.LEGACY_ARCHITECTURE and any(proto.get('loss_protocol')==loss and proto['sources']==source for _,loss,source in LEGACY_INFERENCE_SOURCES):
-        return False
-    raise ValueError('Checkpoint architecture, loss protocol or source differs; use the exact historic training source.')
+    raise ValueError('Checkpoint architecture, loss protocol or source differs; use exact historic training source or retrain T22.')
 def sha(p): return ev.sha(p)
 def atomic_json(p,x):
     t=p.with_suffix('.partial');t.write_text(json.dumps(x,indent=2,allow_nan=False));t.replace(p)
@@ -195,7 +191,7 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
     # Official split: every Train pair is eligible for fitting; Test is not read by training.
     print(f'Official split: {len(tr)} Train pairs; 0 held out for validation',flush=True)
     protocol=dict(architecture=RetinexTapetum.ARCHITECTURE,loss_protocol=LOSS_PROTOCOL,train=fingerprint(tr),validation={},checkpoint_selection='terminal_epoch',data_split='official_train_test',epochs=epochs,
-          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T 25->64->64->3; global context calculated before crop; signed Wiener HF only in Refinement; Tapetum edge-aware noise weight 0.05; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
+          batch=batch_size,crop=crop,seed=seed,lr=lr,base=base,illumination_update="L+T*H*where(H<0,min_RGB(L),1-max_RGB(L)); H,G,Lambda are one spatial channel; T 22->64->64->3 (no R input); global context calculated before crop; signed Wiener HF only in Refinement; Tapetum edge-aware noise weight 0.05; H 12->64->64->64->64->1 contrast-rich dilated CNN, detached signed least-squares target",weights=WEIGHTS,sources=sources(),
           optimizer='Adam; one joint loss and optimizer',dataset=dataset_label(dataset))
     chosen=load_profile(profile,dataset_label(dataset))
     from copy import deepcopy

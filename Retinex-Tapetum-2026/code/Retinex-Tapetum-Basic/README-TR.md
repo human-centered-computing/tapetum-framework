@@ -1,5 +1,7 @@
 # Retinex-Tapetum-Basic
 
+**Güncel deney sözleşmesi (T22):** RGB Dikkat Ağı doğrudan yansıma girdisi almaz. Düşük ışık RGB (3), aydınlatma RGB (3), karanlık (1), RGB özellikleri (15) = 22 kanal; 22→64→64→3. Aşağıdaki T25/HF26 açıklamaları tarihsel sürümlerdir. Ortak Refinement ve uzamsal güçlendirme değişmez.
+
 Güncel model adı: `Retinex-Tapetum-Basic`. Refinement kapalı (Base-only). Eğitim / test: `standard_panel.py`; normal eğitim devam eder, reset tarihli yedekle baştan başlar. Aşağıdaki eski deney notları tarihsel bağlamdır.
 
 # RetinexTapetum — Uçtan uca ortak eğitim

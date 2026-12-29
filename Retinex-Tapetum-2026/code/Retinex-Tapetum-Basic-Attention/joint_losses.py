@@ -88,7 +88,7 @@ def active_auxiliary(out,low,normal,net,context):
     r,l,d=(out[k].detach() for k in ('reflectance_low','illumination_low','dark_prior'))
     x=low.detach();y=normal.detach()
     context=context.detach() if context is not None else None
-    t=net(x,l,r,d,context)
+    t=net(x,l,d,context)
     base=r*(l+t).clamp(0,1)
     with torch.no_grad():
         valid_slope=r.abs()>1e-6
