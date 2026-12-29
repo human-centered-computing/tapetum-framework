@@ -15,16 +15,16 @@ class TestRefinementExperiment(unittest.TestCase):
                     Image.fromarray(a).save(data/split/'Low'/f'{i}.png')
                     Image.fromarray((2*a.astype(float)).clip(0,255).astype(np.uint8)).save(data/split/'Normal'/f'{i}.png')
             w.train(data,base,epochs=1,refinement_epochs=1,batch_size=2,crop=16,base=8,device='cpu')
-            run(data,base/'base-best.pt',out,epochs=2,alpha=1.,ssim_weight=1.,edge_noise_weight=1.,device='cpu')
+            run(data,base/'base-best.pt',out,epochs=2,head='shared64',alpha=1.,ssim_weight=1.,edge_noise_weight=1.,device='cpu')
             b=torch.load(base/'base-best.pt',weights_only=True,map_location='cpu')
             f=torch.load(out/'best.pt',weights_only=True,map_location='cpu')
             for k,v in b['model'].items():
                 if not k.startswith('refine_net.'):torch.testing.assert_close(v,f['model'][k],atol=0,rtol=0)
             self.assertEqual(f['protocol']['profile']['defaults']['refinement_alpha'],1.)
-            self.assertEqual(f['protocol']['refinement_objective'],{'alpha':1.,'mode':'linear','head':'cnn64','multiscale_gradient':0.,'color':0.,'ssim_weight':1.,'edge_noise_weight':1.})
+            self.assertEqual(f['protocol']['refinement_objective'],{'alpha':1.,'mode':'linear','head':'shared64','multiscale_gradient':0.,'color':0.,'ssim_weight':1.,'edge_noise_weight':1.})
             self.assertTrue(any(v.abs().sum()>0 for k,v in f['model'].items() if k.startswith('refine_net.net.4.')))
-            from model import CNN64Refinement
-            head=CNN64Refinement()
+            from shared_refinement import SharedRefinement
+            head=SharedRefinement()
             self.assertEqual(sum(p.numel() for p in head.parameters()),44675)
             self.assertEqual(float(head(torch.rand(1,13,16,16)).abs().max()),0.)
             w.test(data,out,p/'results',True,['psnr','ssim'],png=True,device='cpu')

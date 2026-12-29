@@ -272,7 +272,8 @@ class RetinexTapetum(nn.Module):
         R_low, L_low = self.decom_net(low)
 
         # Detail and darkness cues guide where amplification should happen.
-        clean_R, clean_L, y_high = wiener_guide(low, R_low, L_low)
+        from shared_refinement import wiener_guide as shared_guide
+        clean_R, clean_L, y_high = (shared_guide if getattr(self.refine_net,'shared_contract',None) else wiener_guide)(low, R_low, L_low)
         dark_prior = torch.clamp(1.0 - rgb_to_luminance(L_low), 0.0, 1.0)
 
         # Attention says where to amplify; lambda_map says how strongly.
@@ -292,7 +293,8 @@ class RetinexTapetum(nn.Module):
         base_enh = R_low * L_t
 
         # Final residual correction restores small color/detail errors.
-        refine_input = torch.cat([low, base_enh, T, lambda_map.expand_as(T), y_high], dim=1)
+        from shared_refinement import features as shared_features
+        refine_input = shared_features(low,base_enh,R_low,L_low,y_high) if getattr(self.refine_net,'shared_contract',None) else torch.cat([low, base_enh, T, lambda_map.expand_as(T), y_high], dim=1)
         residual = self.refine_net(refine_input) if refinement_enabled else torch.zeros_like(base_enh)
         enhanced = torch.clamp(base_enh + residual, 0.0, 1.0)
 

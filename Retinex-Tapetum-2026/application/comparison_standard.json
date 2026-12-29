@@ -136,6 +136,38 @@
         }
       },
       "refinement": {}
+    },
+    "Retinex-Tapetum-Basic-Attention": {
+      "reflectance": {
+        "Reflectance": true
+      },
+      "illumination": {
+        "Illumination": true
+      },
+      "enhancement": {
+        "Enhanced": true,
+        "components": {
+          "RGBAttentionMap": true,
+          "DarknessGatedSpatialAmplificationMap": false
+        }
+      },
+      "refinement": {}
+    },
+    "Retinex-Tapetum-Basic-Amplification": {
+      "reflectance": {
+        "Reflectance": true
+      },
+      "illumination": {
+        "Illumination": true
+      },
+      "enhancement": {
+        "Enhanced": true,
+        "components": {
+          "RGBAttentionMap": false,
+          "DarknessGatedSpatialAmplificationMap": true
+        }
+      },
+      "refinement": {}
     }
   }
 }

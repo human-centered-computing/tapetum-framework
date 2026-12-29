@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 import torch
+from shared_refinement import SharedRefinement, CONTRACT, features as shared_features, objective as shared_objective
 from model import RetinexTapetum,TapetumAttention,CNN64Refinement
 from joint_losses import joint_objective,decomposition_objective,WEIGHTS,LOSS_PROTOCOL
 from losses import charbonnier_loss,ssim_loss
@@ -18,7 +19,7 @@ BLIND=('niqe','brisque','pi','loe')
 NOISE=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise')
 OPTIONS=FULL+BLIND+NOISE+('performance','visual')
 EVAL_PIN='c7cdef4a1ab0e470a675980b31d868dcb7a24aa6'
-SOURCE_FILES=('model.py','joint_losses.py','losses.py','config.py','config/config.py','workflow.py','evaluate_metrics.py','refinement_experiment.py')
+SOURCE_FILES=('model.py', 'joint_losses.py', 'losses.py', 'config.py', 'config/config.py', 'workflow.py', 'evaluate_metrics.py', 'refinement_experiment.py', 'shared_refinement.py', 'inference_controls.py')
 # Explicit historical 25-channel training sources; accepted ONLY for inference.
 # Resume remains the strict current architecture/loss/source protocol.
 LEGACY_INFERENCE_SOURCES = [('ba204b9284a32ebb1c305c8f4aef59917b1861c2',
@@ -69,6 +70,10 @@ STAGED_V1_SOURCE={'model.py':'1efc991765c8bc8eda4bd59ba0b8e2aa58e6881ef0a9c6ff02
 'workflow.py':'af03f9a0f398229fd4d9854ca19096e03a5a8853006e0319c89bbbe9db237488',
 'evaluate_metrics.py':'63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae'}
 STAGED_V1_SOURCE['losses.py']='50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6'
+
+PREVIOUS_STANDARD_SOURCES.append({'model.py': 'c622d1931d382ec4660dbcd5b99f288dc3c157f832780b2f5f9f3e450678cdb4', 'joint_losses.py': '507a31cf24aded76df96fb8e99d52fc15d46552b9b60859538a945133869b07a', 'losses.py': '50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6', 'config.py': 'fa703e41011b73ac89ecc46995a9d57e388331a38a99c7b97d858bade8b465c9', 'config/config.py': '374e4c3e7cf5d78e894d7029e57d3d6926dd5d626a40f6edc5dfdb4841896085', 'workflow.py': '8af86869bb4789b2b283c22f57546a2ff29f78da84a686951c21b98a03fb9233', 'evaluate_metrics.py': '63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae', 'refinement_experiment.py': '8f733c063e8772659efe354e8524a1b165e4a08795a95001ee17e8ff5f8e60e4'})
+
+PREVIOUS_STANDARD_SOURCES.append({'model.py': '2341aa2a6ff6a1f9c5907347de11025ce59c36d7c2029cc79e15a8ac71869bcd', 'joint_losses.py': '507a31cf24aded76df96fb8e99d52fc15d46552b9b60859538a945133869b07a', 'losses.py': '50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6', 'config.py': 'fa703e41011b73ac89ecc46995a9d57e388331a38a99c7b97d858bade8b465c9', 'config/config.py': '374e4c3e7cf5d78e894d7029e57d3d6926dd5d626a40f6edc5dfdb4841896085', 'workflow.py': '6045f69d156dd6ec7e59b6ae6e435fea8636f0eab5c0d2327f0c1c13d9b0dabe', 'evaluate_metrics.py': '63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae', 'refinement_experiment.py': 'ed767f655b6a23b5505553d99e073cf548f3cbc0b179298357c269d09a8d7c1d', 'shared_refinement.py': 'a9ad53b47cc8cc4d7e0f3ac2d69af792b4a575c6379c8b9b3c04c5fed258b950', 'inference_controls.py': 'd1941ccc4b7b5965363423d7a67191f2a2f81ca3d16965eb12ff30dc279d9c36'})
 
 def checkpoint_attention_hf(proto):
     """Return True for historical HF26; False for exact current and historical 25-channel sources."""
@@ -186,7 +191,7 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
     if sequence and not (base_only or refinement_epochs):raise ValueError('Sequence requires Base-only or Refinement')
     custom=refinement_head!='original' or residual_mode!='tanh' or ssim_weight is not None or edge_noise_weight!=0
     if custom and refinement_epochs<1:raise ValueError('New Refinement requires staged training')
-    if refinement_head not in ('original','cnn64') or residual_mode not in ('tanh','linear'):raise ValueError('Invalid model choice')
+    if refinement_head not in ('original','cnn64','shared64') or residual_mode not in ('tanh','linear'):raise ValueError('Invalid model choice')
     if min(epochs,batch_size,base)<1 or crop<16 or not 0<lr:raise ValueError('Invalid settings')
     if device=='cuda' and not torch.cuda.is_available():raise RuntimeError('GPU required')
     tr=pairs(dataset,'Train');va=[]
@@ -200,6 +205,7 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
     original=deepcopy(WEIGHTS)
     WEIGHTS.clear();WEIGHTS.update(chosen['weights'])
     protocol['weights']=deepcopy(WEIGHTS);protocol['profile']={k:v for k,v in chosen.items() if k!='domains'}
+    protocol['learning_rate_schedule']='phase-local epochs 1-20 initial lr; epoch 21+ initial lr * 0.1'
     staged=base_only or sequence or refinement_epochs>0
     if staged:
         protocol.update(loss_protocol=STAGED_LOSS_PROTOCOL,training_mode='staged',refinement_epochs=refinement_epochs,
@@ -210,6 +216,7 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
         protocol.update(loss_protocol=BASE_ONLY_PROTOCOL,training_mode='sequence-base' if sequence else 'base-only',base_only=True)
     if custom:
         protocol.update(loss_protocol=REFINEMENT_EXPERIMENT_PROTOCOL,refinement_objective=dict(head=refinement_head,mode=residual_mode,ssim_weight=ssim_weight if ssim_weight is not None else WEIGHTS['Refinement']['ssim'],edge_noise_weight=edge_noise_weight,multiscale_gradient=0.,color=0.))
+    if refinement_head=='shared64':protocol['shared_refinement']=CONTRACT
     if out.exists() and not overwrite:
         if (out/'complete.json').is_file():raise FileExistsError('Completed checkpoint preserved; choose overwrite')
         if not resume:raise FileExistsError('Existing checkpoint preserved; choose resume or overwrite')
@@ -225,6 +232,8 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
     torch.manual_seed(seed)
     model=RetinexTapetum(base=base).to(device)
     if refinement_head=='cnn64':model.refine_net=CNN64Refinement().to(device)
+    if refinement_head=='shared64':
+        torch.manual_seed(seed);model.refine_net=SharedRefinement().to(device)
     model.refine_net.alpha=chosen['defaults']['refinement_alpha'];model.refine_net.residual_mode=residual_mode
     def configure(phase):
         for name,net in [('DecomNet',model.decom_net),('T',model.tapetum_net),('H',model.lambda_map_net),('Refinement',model.refine_net)]:
@@ -236,10 +245,12 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
         if phase=='refinement':
             with torch.no_grad():
                 v=model(x,attention_context=context,refinement_enabled=False)
-                features=torch.cat([x,v['base_enhanced'],v['tapetum_attention'],v['lambda_map'].expand_as(v['tapetum_attention']),v['frequency_high']],1)
+                features=shared_features(x,v['base_enhanced'],v['reflectance_low'],v['illumination_low'],v['frequency_high']) if refinement_head=='shared64' else torch.cat([x,v['base_enhanced'],v['tapetum_attention'],v['lambda_map'].expand_as(v['tapetum_attention']),v['frequency_high']],1)
             residual=model.refine_net(features)
             final=v['base_enhanced']+residual
-            if custom:
+            if refinement_head=='shared64':
+                loss=shared_objective(final,y,x,WEIGHTS['Refinement']['charbonnier'],protocol['refinement_objective']['ssim_weight'],edge_noise_weight)
+            elif custom:
                 from refinement_experiment import objective
                 loss=objective(final,y,x,ssim_weight=protocol['refinement_objective']['ssim_weight'],edge_noise_weight=edge_noise_weight)
             else:loss=WEIGHTS['Refinement']['charbonnier']*charbonnier_loss(final,y)+WEIGHTS['Refinement']['ssim']*ssim_loss(final,y)
@@ -262,6 +273,9 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
             frozen=torch.load(stage/'base-best.pt',map_location=device,weights_only=True)
             model.load_state_dict(frozen['model']);phase='refinement';best=float('inf');opt=configure(phase)
             print('Aşama 2/2: Son Base checkpoint yüklendi; DecomNet, T ve H donduruldu. Yalnız Refinement öğreniyor.',flush=True)
+        phase_index=epoch if phase in ("decomposition","joint") else epoch-decomposition_epochs if phase=="base" else epoch-decomposition_epochs-epochs
+        phase_lr=(chosen["defaults"]["refinement_lr"] if phase=="refinement" else lr)*(1. if phase_index<20 else .1)
+        for group in opt.param_groups:group["lr"]=phase_lr
         model.train()
         if phase=='decomposition':
             for net in (model.tapetum_net,model.lambda_map_net,model.refine_net):net.eval()
@@ -269,14 +283,14 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
         if phase=='refinement':
             for net in (model.decom_net,model.tapetum_net,model.lambda_map_net):net.eval()
         scores=[];groups={}
-        for x,y,context in batch(tr,batch_size,crop,seed,epoch,device):
+        for x,y,context in batch(tr,batch_size,crop,seed,epoch-decomposition_epochs-epochs if phase=='refinement' and refinement_head=='shared64' else epoch,device):
             opt.zero_grad(set_to_none=True);loss,terms=forward_loss(x,y,context,phase);loss.backward()
             torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad],chosen['defaults']['refinement_grad_clip' if phase=='refinement' else 'grad_clip'],error_if_nonfinite=True);opt.step()
             scores.append(float(loss.detach()))
             for k,z in terms.items():groups.setdefault(k,[]).append(z)
         model.eval()
         val=statistics.mean(scores)
-        record=dict(epoch=epoch+1,train=val,losses={k:statistics.mean(v) for k,v in groups.items()})
+        record=dict(epoch=epoch+1,train=val,lr=phase_lr,losses={k:statistics.mean(v) for k,v in groups.items()})
         if staged:record.update(phase=phase,phase_epoch=epoch+1 if phase=='decomposition' else epoch+1-decomposition_epochs if phase=='base' else epoch+1-decomposition_epochs-epochs)
         history.append(record)
         improved=True;best=val  # terminal epoch, no validation or test selection
@@ -345,6 +359,7 @@ def test(dataset,weights,out,paired,metrics,png=True,overwrite=False,backup=True
     if state['protocol']!=proto:raise ValueError('Checkpoint protocol differs')
     m=RetinexTapetum(base=proto['base'],attention_high_frequency=attention_hf).to(device)
     if proto.get('refinement_objective',{}).get('head')=='cnn64':m.refine_net=CNN64Refinement().to(device)
+    if proto.get('refinement_objective',{}).get('head')=='shared64':m.refine_net=SharedRefinement().to(device)
     m.load_state_dict(state['model'],strict=True);m.refine_net.alpha=proto.get('profile',{}).get('defaults',{}).get('refinement_alpha',.08);m.refine_net.residual_mode=proto.get('refinement_objective',{}).get('mode','tanh');m.eval()
     items=pairs(dataset,'Test') if paired else [(k,p,None) for k,p in index(dataset/'Test'/'Low' if (dataset/'Test'/'Low').is_dir() else dataset/'Low' if (dataset/'Low').is_dir() else dataset).items()]
     evm=ev.MetricEngine([k for k in metrics if k in FULL+BLIND],device)
@@ -402,7 +417,7 @@ def main(argv=None):
     for name in ('epochs','batch_size','crop','seed','base','lr'):
         default=JOINT_DEFAULTS[name]
         t.add_argument('--'+name.replace('_','-'),type=type(default),default=None,dest=name)
-    t.add_argument('--refinement-head',choices=('original','cnn64'),default='original');t.add_argument('--residual-mode',choices=('tanh','linear'),default='tanh');t.add_argument('--ssim-weight',type=float);t.add_argument('--edge-noise-weight',type=float,default=0.);t.add_argument('--profile',default='auto');t.add_argument('--base-only',action='store_true');t.add_argument('--decomposition-epochs',type=int,default=0);t.add_argument('--visual-root',type=Path);t.add_argument('--refinement-epochs',type=int,default=0);t.add_argument('--resume',action='store_true');t.add_argument('--overwrite',action='store_true');t.add_argument('--backup',action='store_true')
+    t.add_argument('--refinement-head',choices=('original','cnn64','shared64'),default='original');t.add_argument('--residual-mode',choices=('tanh','linear'),default='tanh');t.add_argument('--ssim-weight',type=float);t.add_argument('--edge-noise-weight',type=float,default=0.);t.add_argument('--profile',default='auto');t.add_argument('--base-only',action='store_true');t.add_argument('--decomposition-epochs',type=int,default=0);t.add_argument('--visual-root',type=Path);t.add_argument('--refinement-epochs',type=int,default=0);t.add_argument('--resume',action='store_true');t.add_argument('--overwrite',action='store_true');t.add_argument('--backup',action='store_true')
     t.add_argument('--png',action='store_true');t.add_argument('--device',default='cuda')
     q=sub.add_parser('test')
     for name in ('dataset','weights','output'):q.add_argument('--'+name,type=Path,required=True)

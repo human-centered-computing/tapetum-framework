@@ -34,3 +34,6 @@ Kaynak: `_portable/manifest.json` kopyalanan bütün dosyaların tam SHA256 öze
 ### Tekrarlanabilir kabul testi
 
 27 Aralık 2026: ayrı klasörde gerçek CPU temel eğitim (her aşama 1 epoch), residual eğitim (1 epoch), küçük sentetik veri setinde referanslı/referanssız test, doğru metrik kapatma ve farklı konuma taşınmış sabit ağırlık SHA doğrulaması başarılıdır. Gereksinimlerden sonra `python smoke_standalone.py` ile tekrarlanabilir. TensorFlow 2.16.2, tf-keras 2.16, PyTorch 2.2.2, NumPy 1.26.4; proje verisi, GPU kalite sonucu, isteğe bağlı metrik ağırlıkları veya harici model kaynağı test edilmedi.
+
+
+**Güncel karşılaştırma (shared-refinement-64-v1):** Dört modelde ortak 13→64→64→3 Refinement, aynı Wiener rehberi ve 13 giriş sırası (Low/Base/R/L/HF), LeakyReLU, 44.675 parametre, lineer artık, Adam .001 ilk 20 epoch, sonra .0001; 100 epoch, 1/1/1 Charbonnier/SSIM/kenar duyarlı gürültü. Eski 32 veya farklı girişli sonuçlar tarihsel; yeni karşılaştırmaya alınmaz.

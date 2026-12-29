@@ -59,7 +59,7 @@ class TrainConfig:
 # Current T25 V7 / staged RetinexTapetum: actual defaults (legacy values above
 # are kept solely for compatibility with historical scripts).
 JOINT_DEFAULTS=dict(epochs=100,refinement_epochs=100,batch_size=16,crop=96,
-                    seed=42,base=64,lr=.0001,grad_clip=1.,refinement_alpha=1.,refinement_lr=.0001,refinement_grad_clip=1.)
+                    seed=42,base=64,lr=.001,grad_clip=1.,refinement_alpha=1.,refinement_lr=.001,refinement_grad_clip=1.)
 JOINT_WEIGHTS={
  'Decomposition':{'recon_low':1.,'recon_high':1.,'cross_low':.001,'cross_high':.001,'smooth_low':.1,'smooth_high':.1,'reflectance':.01},
  'RGB':{'charbonnier':1.,'ssim':.35,'chroma':1.},

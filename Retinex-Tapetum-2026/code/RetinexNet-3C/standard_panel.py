@@ -156,7 +156,7 @@ def legacy_train(data,weights,s,mode,visual,frozen,resume=True,overwrite=False):
         frozen=baseweights
     if REFINE and mode in ('all','refinement'):
         if not (frozen/'complete.json').is_file():raise FileNotFoundError('Önce uygun Base eğitilmeli: '+str(frozen))
-        cmd=[HERE/'standalone.py','train','--dataset',data,'--frozen',frozen,'--output',weights,'--inputs','low','structure',*args_for(s,('epochs','batch','crop','lr','seed','width','pool','window','strength','val_ratio','w_char','w_ssim'))]
+        cmd=[HERE/'standalone.py','train','--dataset',data,'--frozen',frozen,'--output',weights,'--inputs','low','reflectance','illumination','structure',*args_for(dict(s,lr=s['refinement_lr']),('epochs','batch','crop','lr','seed','width','pool','window','strength','val_ratio','w_char','w_ssim'))]
         if not resume or overwrite:cmd+=['--restart']
         if overwrite:cmd+=['--overwrite']
         run(cmd,{'RETINEX_TRAIN_VISUAL_ROOT':str(visual or '')})
