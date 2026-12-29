@@ -7,5 +7,7 @@
   "_portable/losses.py": "50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6",
   "wiener_workflow.py": "ddba9f85ddd4e48dc90bbe8f2f0b66ddbb5340fcce125ac72b7db4dd633771aa",
   "wiener_residual.py": "9365cbd6fe72919b06a8a0b4b1922452742fc6257ee84dbd44423c8448d9090d",
-  "wiener_workflow_legacy.py": "eee4e7854ffe7d5d09a9dddbaeaf48ca2c5b64bbcd86451908445e6376cb46b1"
+  "wiener_workflow_legacy.py": "eee4e7854ffe7d5d09a9dddbaeaf48ca2c5b64bbcd86451908445e6376cb46b1",
+  "shared_refinement.py": "e4ee24efe43250e36dd6edac3f4a75bc8d09192019562cf76cd3f9b9c6dff690",
+  "wiener_workflow_shared.py": "a68e3574327826bd0a4fc3f6dcd5c49eeb25c8fcd3d4921d0e1ec34258465980"
 }

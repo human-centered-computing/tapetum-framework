@@ -119,12 +119,12 @@ def choose_frozen(dataset):
 
 def modern_train_command(data,weights,settings,profile,mode,visual=None,frozen=None,resume=True,overwrite=False):
     if mode=='refinement':
-        cmd=[HERE/'refinement_experiment.py','--dataset',data,'--checkpoint',frozen,'--out',weights,'--epochs',str(settings['refinement_epochs']),'--head','cnn64','--mode','linear','--alpha',str(settings['refinement_alpha']),'--ssim-weight',str(settings['refinement_ssim']),'--edge-noise-weight',str(settings['refinement_edge_noise']),'--profile-name',profile]
+        cmd=[HERE/'refinement_experiment.py','--dataset',data,'--checkpoint',frozen,'--out',weights,'--epochs',str(settings['refinement_epochs']),'--head','shared64','--mode','linear','--alpha',str(settings['refinement_alpha']),'--ssim-weight',str(settings['refinement_ssim']),'--edge-noise-weight',str(settings['refinement_edge_noise']),'--profile-name',profile]
     else:
         cmd=[HERE/'workflow.py','train','--dataset',data,'--output',weights,'--profile',profile,*args_for(settings,('epochs','batch_size','crop','seed','lr','base')),'--backup']
         if SEQUENCE:cmd+=['--decomposition-epochs',str(settings['decomposition_epochs'])]
         if not REFINE or mode=='base':cmd+=['--base-only','--refinement-epochs','0']
-        else:cmd+=['--refinement-epochs',str(settings['refinement_epochs']),'--refinement-head','cnn64','--residual-mode','linear','--ssim-weight',str(settings['refinement_ssim']),'--edge-noise-weight',str(settings['refinement_edge_noise'])]
+        else:cmd+=['--refinement-epochs',str(settings['refinement_epochs']),'--refinement-head','shared64','--residual-mode','linear','--ssim-weight',str(settings['refinement_ssim']),'--edge-noise-weight',str(settings['refinement_edge_noise'])]
     if overwrite:cmd+=['--overwrite']
     elif resume:cmd+=['--resume']
     if visual is not None:cmd+=['--png','--visual-root',visual]

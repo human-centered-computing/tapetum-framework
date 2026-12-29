@@ -53,7 +53,7 @@ def adapt_workflow_1c(source):
 # Title: Preserve historical workflow bytes in isolated temporary runtime
 # Description: The verified local sources are copied into the original expected
 # relative layout, preserving source and loss hashes of existing weights.
-def prepare(root=None,legacy=False):
+def prepare(root=None,legacy=False,shared=True):
     global RUNTIME
     source_files()
     if RUNTIME is None:RUNTIME=tempfile.TemporaryDirectory(prefix='portable-refinement-')
@@ -63,13 +63,14 @@ def prepare(root=None,legacy=False):
         '_portable/upstream_model.py':'RetinexNet/model.py',
         '_portable/losses.py':'RetinexNet-3C-Refinement-Tapetum/Common/Reference/losses.py',
         '_portable/config.py':'RetinexNet-3C-Refinement-Tapetum/Common/Reference/config.py',
-        ('wiener_workflow_legacy.py' if legacy else 'wiener_workflow.py'):'RetinexNet-3C-Refinement/wiener_workflow.py',
+        ('wiener_workflow_shared.py' if shared else 'wiener_workflow_legacy.py' if legacy else 'wiener_workflow.py'):('RetinexNet-3C-Refinement/wiener_workflow_shared.py' if shared else 'RetinexNet-3C-Refinement/wiener_workflow.py'),
+        'shared_refinement.py':'RetinexNet-3C-Refinement/shared_refinement.py',
         'wiener_residual.py':'RetinexNet-3C-Refinement/wiener_residual.py'}
     for src,rel in mapping.items():
         dst=code/rel;dst.parent.mkdir(parents=True,exist_ok=True)
         if not dst.exists():shutil.copyfile(HERE/src,dst)
         if sha(dst)!=sha(HERE/src):raise ValueError('Runtime copy differs: '+rel)
-    workflow=code/'RetinexNet-3C-Refinement/wiener_workflow.py'
+    workflow=code/('RetinexNet-3C-Refinement/wiener_workflow_shared.py' if shared else 'RetinexNet-3C-Refinement/wiener_workflow.py')
     if FROZEN_CHANNELS==1:
         payload=adapt_workflow_1c(workflow.read_text()).encode()
         derived=workflow.with_name('wiener_workflow_1c_'+hashlib.sha256(payload).hexdigest()[:12]+'.py')
@@ -125,6 +126,7 @@ def selected_metrics(metrics,paired):
     return tuple(k for k in metrics if paired or k not in FULL)
 def train(dataset,frozen,output,settings,resume=True,overwrite=False,backup=True):
     workflow,upstream=prepare()
+    if settings['width']!=64 or settings['w-char']!=1. or settings['w-ssim']!=1. or settings['lr']!=.001 or settings['pool']!=15 or settings['window']!=3 or settings['strength']!=1. or settings['val-ratio']!=0. or set(settings['inputs'])!={'low','reflectance','illumination','structure'}:raise ValueError('Shared Refinement requires width64, Adam .001 then .0001, unified loss')
     if not (frozen/'complete.json').is_file():raise FileNotFoundError('Complete frozen baseline training required: '+str(frozen))
     if output.exists() and not overwrite and (output/'complete.json').is_file():
         raise FileExistsError('Completed checkpoint preserved; choose overwrite to retrain')
@@ -135,7 +137,7 @@ def train(dataset,frozen,output,settings,resume=True,overwrite=False,backup=True
         for c in candidates:
             if (c/'wiener-hf'/'last.pt').is_file() and not (c/'wiener-hf'/'complete.json').exists():
                 proto=json.loads((c/'wiener-hf'/'protocol.json').read_text())
-                if all(proto.get(k)==settings[k] for k in ('epochs','batch','crop','seed','lr','width','pool','window','strength')) and proto['selected_inputs']==sorted(settings['inputs']) and proto['loss']['charbonnier']==settings['w-char'] and proto['loss']['ssim']==settings['w-ssim']:
+                if proto.get('shared_refinement')=='shared-refinement-64-v1' and all(proto.get(k)==settings[k] for k in ('epochs','batch','crop','seed','lr','width','pool','window','strength')) and proto['selected_inputs']==sorted(settings['inputs']) and proto['loss']['charbonnier']==settings['w-char'] and proto['loss']['ssim']==settings['w-ssim']:
                     stage_root=c;break
     stage=stage_root/'wiener-hf'
     if resume and not overwrite and output.exists() and not (output/'complete.json').is_file() and not stage.exists():
@@ -163,7 +165,8 @@ def test(dataset,frozen,weights,dest,paired,metrics):
     done=json.loads((weights/'complete.json').read_text());proto=done['protocol']
     old=HERE/'wiener_workflow_legacy.py'
     old_sha=hashlib.sha256((adapt_workflow_1c(old.read_text()).encode() if FROZEN_CHANNELS==1 else old.read_bytes())).hexdigest()
-    workflow,upstream=prepare(legacy=proto['source_sha']==old_sha)
+    shared=proto.get('shared_refinement')=='shared-refinement-64-v1'
+    workflow,upstream=prepare(legacy=proto['source_sha']==old_sha,shared=shared)
     w=module('wiener_independent',workflow)
     ev=module('refinement_metrics',HERE/'_portable/evaluate.py')
     if done['mode']!='wiener-hf' or done['best_sha']!=sha(weights/'best.pt'):raise ValueError('Checkpoint verification failed')
@@ -175,11 +178,11 @@ def test(dataset,frozen,weights,dest,paired,metrics):
     # Previous: ident != proto['frozen']
     def identity_bytes(x):
         return {'protocol':x['protocol'],'files':{k:v['hashes'] for k,v in x['files'].items()}}
-    if identity_bytes(ident)!=identity_bytes(proto['frozen']) or proto['source_sha']!=sha(workflow) or proto['guide_sha']!=sha(workflow.with_name('wiener_residual.py')):raise ValueError('Frozen/source provenance differs')
+    if identity_bytes(ident)!=identity_bytes(proto['frozen']) or proto['source_sha']!=sha(workflow) or proto['guide_sha']!=sha(workflow.with_name('shared_refinement.py' if shared else 'wiener_residual.py')):raise ValueError('Frozen/source provenance differs')
     # END — Changed by Murat Delen
     device='cuda' if torch.cuda.is_available() else 'cpu'
     a=SimpleNamespace(device=device,inputs=proto['selected_inputs'],pool=proto['pool'],window=proto['window'],strength=proto['strength'])
-    model=w.ResidualRefiner(proto['width'],aux_channels=18).to(device)
+    model=w.ResidualRefiner(proto['width'],aux_channels=9 if shared else 18).to(device)
     state=torch.load(weights/'best.pt',map_location='cpu',weights_only=True)
     if state['protocol']!=proto or state['mode']!='wiener-hf':raise ValueError('Stored checkpoint protocol differs')
     model.load_state_dict(state['model'],strict=True);model.eval()
@@ -246,9 +249,9 @@ def main():
     base.add_argument('--epochs-decom',type=int,default=100);base.add_argument('--epochs-relight',type=int,default=100);base.add_argument('--batch',type=int,default=16);base.add_argument('--crop',type=int,default=96);base.add_argument('--lr',type=float,default=.001);base.add_argument('--seed',type=int,default=42)
     for q in (tr,te):
         q.add_argument('--dataset',type=Path,required=True);q.add_argument('--frozen',type=Path,required=True);q.add_argument('--output',type=Path,required=True)
-    for k,v in {'epochs':100,'batch':16,'crop':96,'seed':42,'lr':.001,'width':32,'pool':15,'window':3,'strength':1.,'val-ratio':0.0,'w-char':1.,'w-ssim':.35}.items():
+    for k,v in {'epochs':100,'batch':16,'crop':96,'seed':42,'lr':.001,'width':64,'pool':15,'window':3,'strength':1.,'val-ratio':0.0,'w-char':1.,'w-ssim':1.}.items():
         tr.add_argument('--'+k,type=type(v),default=v,dest=k)
-    tr.add_argument('--inputs',nargs='+',choices=['low','reflectance','illumination','relit','clean-reflectance','clean-illumination','structure'],default=['low','structure'])
+    tr.add_argument('--inputs',nargs='+',choices=['low','reflectance','illumination','relit','clean-reflectance','clean-illumination','structure'],default=['low','reflectance','illumination','structure'])
     tr.add_argument('--device',choices=['cuda','cpu'],default='cuda')
     tr.add_argument('--restart',action='store_true');tr.add_argument('--overwrite',action='store_true');tr.add_argument('--no-backup',action='store_true')
     te.add_argument('--weights',type=Path,required=True);te.add_argument('--paired',action='store_true');te.add_argument('--metrics',nargs='+',choices=OPTIONS,required=True)

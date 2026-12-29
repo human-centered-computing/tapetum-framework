@@ -26,7 +26,7 @@ def main():
         run('verify-source')
         run('train-base','--dataset',data,'--output',root/'base','--epochs-decom',1,'--epochs-relight',1,'--batch',1,'--crop',16)
         frozen=root/'base'/f'RetinexNet-{FROZEN_CHANNELS}C';weights=root/'refinement'
-        run('train','--dataset',data,'--frozen',frozen,'--output',weights,'--epochs',1,'--batch',1,'--crop',16,'--width',4,'--pool',3,'--window',3,'--device','cpu')
+        run('train','--dataset',data,'--frozen',frozen,'--output',weights,'--epochs',1,'--batch',1,'--crop',16,'--width',64,'--pool',15,'--window',3,'--device','cpu')
         paired=root/'paired';blind=root/'unpaired-result'
         run('test','--dataset',data,'--frozen',frozen,'--weights',weights,'--output',paired,'--paired','--metrics','psnr','ssim','loe','reflectance-noise','illumination-noise','relit-noise','enhanced-noise','performance','visual')
         relocated=root/'relocated-frozen';shutil.copytree(frozen,relocated)

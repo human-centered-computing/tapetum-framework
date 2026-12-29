@@ -41,7 +41,7 @@ def run(dataset,checkpoint,out,epochs=100,alpha=1.,gradient=0.,color=0.,mode='li
     profile=copy.deepcopy(p.get('profile',{'defaults':copy.deepcopy(JOINT_DEFAULTS)}))
     profile['defaults']['refinement_alpha']=alpha
     proto=copy.deepcopy(p);proto.update(loss_protocol=w.REFINEMENT_EXPERIMENT_PROTOCOL,
-        training_mode='refinement-only',checkpoint_selection='terminal_epoch',data_split='official_train_test',base_only=False,refinement_epochs=epochs,profile=profile,sources=w.sources(),
+        training_mode='refinement-only',learning_rate_schedule='phase-local epochs 1-20 initial lr; epoch 21+ initial lr * 0.1',checkpoint_selection='terminal_epoch',data_split='official_train_test',base_only=False,refinement_epochs=epochs,profile=profile,sources=w.sources(),
         base_checkpoint_sha=w.sha(checkpoint),refinement_profile={k:v for k,v in refine_profile.items() if k!='domains'},refinement_objective=dict(alpha=alpha,mode=mode,head=head,multiscale_gradient=gradient,color=color,ssim_weight=ssim_weight,edge_noise_weight=edge_noise_weight))
     proto['weights']['Refinement']=copy.deepcopy(refine_profile['weights']['Refinement'])
     out.parent.mkdir(parents=True,exist_ok=True)
@@ -61,13 +61,15 @@ def run(dataset,checkpoint,out,epochs=100,alpha=1.,gradient=0.,color=0.,mode='li
         return objective(final,y,x,gradient,color,ssim_weight,edge_noise_weight)
     try:
         for ep in range(first,epochs):
+            phase_lr=refine_profile["defaults"]["refinement_lr"]*(1. if ep<20 else .1)
+            for group in opt.param_groups:group["lr"]=phase_lr
             m.refine_net.train();scores=[]
             for x,y,ctx in w.batch(tr,p['batch'],p['crop'],p['seed'],p['epochs']+ep,device):
                 opt.zero_grad(set_to_none=True);loss=forward(x,y,ctx);loss.backward()
                 torch.nn.utils.clip_grad_norm_(m.refine_net.parameters(),refine_profile['defaults']['refinement_grad_clip'],error_if_nonfinite=True);opt.step();scores.append(float(loss.detach()))
             m.eval()
             val=statistics.mean(scores)
-            history.append(dict(epoch=ep+1,phase='refinement',phase_epoch=ep+1,train=val))
+            history.append(dict(epoch=ep+1,phase='refinement',phase_epoch=ep+1,train=val,lr=phase_lr))
             improved=True;best=val
             state=dict(model=m.state_dict(),optimizer=opt.state_dict(),protocol=proto,phase='refinement',epoch=ep+1,history=history,best=best)
             if improved:w.atomic_pt(stage/'best.pt',state)

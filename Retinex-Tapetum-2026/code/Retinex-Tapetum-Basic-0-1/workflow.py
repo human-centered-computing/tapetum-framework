@@ -70,6 +70,8 @@ STAGED_V1_SOURCE={'model.py':'1efc991765c8bc8eda4bd59ba0b8e2aa58e6881ef0a9c6ff02
 'evaluate_metrics.py':'63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae'}
 STAGED_V1_SOURCE['losses.py']='50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6'
 
+PREVIOUS_STANDARD_SOURCES.append({'model.py': 'c7be6638a034ec91d4d2932af29667a68c3eaf96a9aada9f8840ba9b6f7514dd', 'joint_losses.py': '0ad5d93d5440eab0cc181714067d2b9aa7b09cf81682b91fa87ba5d404830d6b', 'losses.py': '50d810b5f99de0f3a0e44d15510b53e5c7fe6e4eee9c337c938a65be24252bd6', 'config.py': 'fa703e41011b73ac89ecc46995a9d57e388331a38a99c7b97d858bade8b465c9', 'config/config.py': '0e96136d20c89c7db053b5da924b5a493684b29ef6a656eb0e8bb92cdf035921', 'workflow.py': 'c2d988438dff734caa52d1cde56c95bcc2d143e21764481f57e3ad5966623f16', 'evaluate_metrics.py': '63474d370561270dc87e2cd3c113ceba1db3b09cd112e292c7f07bc8a71829ae', 'refinement_experiment.py': '8f733c063e8772659efe354e8524a1b165e4a08795a95001ee17e8ff5f8e60e4'})
+
 def checkpoint_attention_hf(proto):
     """This independent family never accepts signed or historical checkpoints."""
     if (proto.get('architecture')==RetinexTapetum.ARCHITECTURE
@@ -201,6 +203,7 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
     original=deepcopy(WEIGHTS)
     WEIGHTS.clear();WEIGHTS.update(chosen['weights'])
     protocol['weights']=deepcopy(WEIGHTS);protocol['profile']={k:v for k,v in chosen.items() if k!='domains'}
+    protocol['learning_rate_schedule']='phase-local epochs 1-20 initial lr; epoch 21+ initial lr * 0.1'
     staged=base_only or sequence or refinement_epochs>0
     if staged:
         protocol.update(loss_protocol=STAGED_LOSS_PROTOCOL,training_mode='staged',refinement_epochs=refinement_epochs,
@@ -263,6 +266,9 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
             frozen=torch.load(stage/'base-best.pt',map_location=device,weights_only=True)
             model.load_state_dict(frozen['model']);phase='refinement';best=float('inf');opt=configure(phase)
             print('Aşama 2/2: Son Base checkpoint yüklendi; DecomNet, T ve H donduruldu. Yalnız Refinement öğreniyor.',flush=True)
+        phase_index=epoch if phase in ("decomposition","joint") else epoch-decomposition_epochs if phase=="base" else epoch-decomposition_epochs-epochs
+        phase_lr=(chosen["defaults"]["refinement_lr"] if phase=="refinement" else lr)*(1. if phase_index<20 else .1)
+        for group in opt.param_groups:group["lr"]=phase_lr
         model.train()
         if phase=='decomposition':
             for net in (model.tapetum_net,model.lambda_map_net,model.refine_net):net.eval()
@@ -277,7 +283,7 @@ def train(dataset,out,epochs=JOINT_DEFAULTS['epochs'],batch_size=JOINT_DEFAULTS[
             for k,z in terms.items():groups.setdefault(k,[]).append(z)
         model.eval()
         val=statistics.mean(scores)
-        record=dict(epoch=epoch+1,train=val,losses={k:statistics.mean(v) for k,v in groups.items()})
+        record=dict(epoch=epoch+1,train=val,lr=phase_lr,losses={k:statistics.mean(v) for k,v in groups.items()})
         if staged:record.update(phase=phase,phase_epoch=epoch+1 if phase=='decomposition' else epoch+1-decomposition_epochs if phase=='base' else epoch+1-decomposition_epochs-epochs)
         history.append(record)
         improved=True;best=val  # terminal epoch, no validation or test selection

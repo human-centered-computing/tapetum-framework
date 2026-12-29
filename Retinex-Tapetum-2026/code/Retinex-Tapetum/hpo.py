@@ -9,7 +9,7 @@ from config import load_profile,HPO_DEFAULTS,dataset_key,dataset_label,CONFIG_DI
 from model import RetinexTapetum,CNN64Refinement
 from joint_losses import joint_objective,WEIGHTS
 from losses import charbonnier_loss,ssim_loss
-from refinement_experiment import objective as refinement_objective
+from shared_refinement import SharedRefinement, features as shared_features, objective as shared_objective
 from workflow import pairs,fingerprint,batch,load,tensor,array,sources,atomic_json,atomic_pt
 from evaluate_metrics import MetricEngine
 
@@ -44,7 +44,7 @@ def trial_train(profile,phase,stage,train,val,epochs,device,engine,trial,guards,
         base_state={k:v for k,v in state['model'].items() if not k.startswith('refine_net.')}
         missing,unexpected=model.load_state_dict(base_state,strict=False)
         if unexpected or any(not k.startswith('refine_net.') for k in missing):raise ValueError('Frozen Base architecture differs')
-        torch.manual_seed(defaults['seed']);model.refine_net=CNN64Refinement().to(device)
+        torch.manual_seed(defaults['seed']);model.refine_net=SharedRefinement().to(device)
         model.refine_net.residual_mode='linear'
         for module in (model.decom_net,model.tapetum_net,model.lambda_map_net):module.requires_grad_(False);module.eval()
     else:model.refine_net.requires_grad_(False)
@@ -54,6 +54,8 @@ def trial_train(profile,phase,stage,train,val,epochs,device,engine,trial,guards,
     best_value=-math.inf;best_metrics=None;best_epoch=None
     try:
         for epoch in range(epochs):
+            phase_lr=(defaults['refinement_lr'] if phase=='refinement' else defaults['lr'])*(1. if epoch<20 else .1)
+            for group in opt.param_groups:group['lr']=phase_lr
             model.train()
             if phase=='refinement':
                 for module in (model.decom_net,model.tapetum_net,model.lambda_map_net):module.eval()
@@ -65,9 +67,9 @@ def trial_train(profile,phase,stage,train,val,epochs,device,engine,trial,guards,
                 else:
                     with torch.no_grad():
                         out=model(x,attention_context=c,refinement_enabled=False)
-                        feats=torch.cat([x,out['base_enhanced'],out['tapetum_attention'],out['lambda_map'].expand_as(out['tapetum_attention']),out['frequency_high']],1)
+                        feats=shared_features(x,out['base_enhanced'],out['reflectance_low'],out['illumination_low'],out['frequency_high'])
                     final=out['base_enhanced']+model.refine_net(feats)
-                    loss=refinement_objective(final,y,x,ssim_weight=WEIGHTS['Refinement']['ssim'],edge_noise_weight=WEIGHTS['Refinement']['edge_aware_noise'])
+                    loss=shared_objective(final,y,x,WEIGHTS['Refinement']['charbonnier'],WEIGHTS['Refinement']['ssim'],WEIGHTS['Refinement']['edge_aware_noise'])
                 loss.backward();torch.nn.utils.clip_grad_norm_(params,defaults['refinement_grad_clip'] if phase=='refinement' else defaults['grad_clip'],error_if_nonfinite=True);opt.step()
             if (epoch+1)%eval_every!=0 and epoch+1!=epochs:continue
             model.eval();rows=[]

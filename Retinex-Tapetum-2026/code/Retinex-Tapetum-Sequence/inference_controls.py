@@ -21,7 +21,8 @@ def infer(model,low,selected):
     D=(1-rgb_to_luminance(L)).clamp(0,1)
     lower,upper=spatial_budgets(L)
     if selected['refinement'] or selected['wiener_high_frequency']:
-        clean_R,clean_L,hf=wiener_guide(low,R,L)
+        from shared_refinement import wiener_guide as shared_guide
+        clean_R,clean_L,hf=(shared_guide if getattr(model.refine_net,'shared_contract',None) else wiener_guide)(low,R,L)
     else:
         clean_R,clean_L,hf=R,L,torch.zeros_like(D)
     if not selected['wiener_high_frequency']:hf=torch.zeros_like(hf)
@@ -38,7 +39,8 @@ def infer(model,low,selected):
     G=torch.where(H<0,lower,upper)
     inc=lam*T;Lt=L+inc;base=R*Lt
     if selected['refinement']:
-        residual=model.refine_net(torch.cat([low,base,T,lam.expand_as(T),hf],1))
+        from shared_refinement import features
+        residual=model.refine_net(features(low,base,R,L,hf) if getattr(model.refine_net,'shared_contract',None) else torch.cat([low,base,T,lam.expand_as(T),hf],1))
     else:
         residual=torch.zeros_like(base)
     return dict(enhanced=(base+residual).clamp(0,1),raw_enhanced=base+residual,

@@ -5,7 +5,7 @@ from compare_retinex import compare,MODELS,selected_images,visual_comparison
 class CompareTests(unittest.TestCase):
     def make(self,root,m,hash_,scores):
         p=root/'results'/m/'RetinexNet-Dataset';p.mkdir(parents=True)
-        (p/'protocol.json').write_text(json.dumps(dict(paired=True,metric_source='same',metric_convention='same',test=[dict(image='a',low_sha256=hash_,normal_sha256='normal')])))
+        (p/'protocol.json').write_text(json.dumps(dict(paired=True,metric_source='same',metric_convention='same',model_training={'shared_refinement':'shared-refinement-64-v1'},test=[dict(image='a',low_sha256=hash_,normal_sha256='normal')])))
         (p/'complete.json').write_text('{}')
         for name,row in [('per_image.csv',dict(image='a',**scores)),('summary.csv',dict(images=1,**scores))]:
             with (p/name).open('w',newline='') as f:
