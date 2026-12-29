@@ -13,53 +13,12 @@ def ablation_result_path(out,selected):
     return out if all(selected.values()) else out.with_name(out.name+'-Ablation-'+subset_name(selected))
 
 def infer(model,low,selected):
-    """Same learned forward when all on; otherwise physically explicit bypasses."""
-    if all(selected.values()):return model(low)
-    import torch
-    from model import rgb_to_luminance,wiener_guide,spatial_budgets
-    R,L=model.decom_net(low)
-    D=(1-rgb_to_luminance(L)).clamp(0,1)
-    lower,upper=spatial_budgets(L)
-    if selected['refinement'] or selected['wiener_high_frequency']:
-        clean_R,clean_L,hf=wiener_guide(low,R,L)
-    else:
-        clean_R,clean_L,hf=R,L,torch.zeros_like(D)
-    if not selected['wiener_high_frequency']:hf=torch.zeros_like(hf)
-    if selected['rgb_attention']:
-        T=model.tapetum_net(low,L,R,D,frequency_high=hf)
-    else:
-        T=torch.ones_like(L)
-    if selected['spatial_amplification']:
-        lam,H,_=model.lambda_map_net(L,D,low,return_maps=True)
-    else:
-        # RGB-only branch has a full positive headroom budget; both off means no increment.
-        H=torch.ones_like(upper) if selected['rgb_attention'] else torch.zeros_like(upper)
-        lam=H*upper
-    G=torch.where(H<0,lower,upper)
-    inc=lam*T;Lt=L+inc;base=R*Lt
-    if selected['refinement']:
-        residual=model.refine_net(torch.cat([low,base,T,lam.expand_as(T),hf],1))
-    else:
-        residual=torch.zeros_like(base)
-    return dict(enhanced=(base+residual).clamp(0,1),raw_enhanced=base+residual,
-                clean_reflectance=clean_R,clean_illumination=clean_L,base_enhanced=base,residual=residual,
-                reflectance_low=R,illumination_low=L,tapetum_attention=T,frequency_high=hf,
-                dark_prior=D,illumination_t=Lt,lambda_map=lam,spatial_strength=H,headroom=upper,
-                selected_gate=G,tapetum_increment=inc,**{'lambda':lam.mean()})
+    expected=switches(False,True,False,False)
+    if selected!=expected:raise ValueError("Independent model has exactly one enhancement network")
+    return model(low)
 
-def bypass_notes(selected,attention_high_frequency=True):
-    notes={}
-    if not selected['rgb_attention']:notes['RGBAttentionMap']='OFF: T = 1 (neutral)'
-    if not selected['spatial_amplification']:
-        notes['SpatialStrength']='OFF: H = 1 (RGB-only)' if selected['rgb_attention'] else 'OFF: H = 0 (no increment)'
-        notes['DarknessGatedSpatialAmplificationMap']='Bypass: Lambda = headroom' if selected['rgb_attention'] else 'Bypass: Lambda = 0'
-    if not selected['refinement']:notes['Residual']='OFF: residual = 0'
-    if not selected['wiener_high_frequency']:notes['WienerHighFrequency']='OFF: zero HF input to T and Ref' if attention_high_frequency else 'OFF: zero Ref input (legacy T)'
-    elif not selected['refinement'] and not (selected['rgb_attention'] and attention_high_frequency):notes['WienerHighFrequency']='ON: exported; no active consumer'
-    elif not selected['refinement']:notes['WienerHighFrequency']='ON: RGB Attention only'
-    if not selected['refinement'] and not selected['wiener_high_frequency']:
-        notes.update(CleanReflectance='OFF: R pass-through',CleanIllumination='OFF: L pass-through')
-    return notes
+def bypass_notes(selected,attention_high_frequency=False):
+    return {}
 
 # Explicit intermediate map selection; Input, Normal and Enhanced are always saved.
 MAP_NAMES=('Reflectance','Illumination','RelitIllumination','Base','RGBAttentionMap',
