@@ -1,15 +1,16 @@
-"""RetinexNet-referenced noise diagnostics; never modify benchmark metrics."""
+"""Selectable-reference noise diagnostics; never modify benchmark metrics."""
 import csv
 import html
 import math
 import runpy
+import shutil
 from pathlib import Path
 
 import numpy as np
 from scipy.ndimage import gaussian_filter, uniform_filter
 
 MODELS = (
-    "RetinexNet-3C-Basic", "RetinexNet-Refinement", "RetinexNet-3C",
+    "RetinexNet", "RetinexNet-3C-Basic", "RetinexNet-Refinement", "RetinexNet-3C",
     "Retinex-Tapetum-Basic", "Retinex-Tapetum-Basic-0-1",
     "Retinex-Tapetum-Basic-Attention", "Retinex-Tapetum-Basic-Amplification",
     "Retinex-Tapetum", "Retinex-Tapetum-Basic-Sequence", "Retinex-Tapetum-Sequence",
@@ -81,18 +82,24 @@ def _compare_saved(actual, row, metric, key, model):
     return abs(actual - saved)
 
 
-def analyze(root, model, dataset, evaluate_path=None, device=None, save=True, show=True):
+def _enhanced_folder(root):
+    return root / "Enhanced" if (root / "Enhanced" / "complete.json").is_file() else root
+
+
+def analyze(root, model, dataset, evaluate_path=None, device=None, save=True, show=True, reference="RetinexNet"):
     """Compute all noise values from NPY, then re-score and visualize only increases.
 
     Benchmark-quality scores use the exact same exported PNG/MetricEngine convention.
     Existing benchmark CSVs and checkpoints remain read-only.
     """
-    if model not in MODELS or dataset not in DATASETS:
+    if model not in MODELS or reference not in MODELS or dataset not in DATASETS:
         raise ValueError("Select a supported model and paired dataset")
+    if model == reference:
+        raise ValueError("Select two distinct models")
     root = Path(root)
-    original = root / "RetinexNet" / dataset
+    reference_root = root / reference / dataset
     result_root = root / model / dataset
-    selected = result_root / "Enhanced" if (result_root / "Enhanced" / "complete.json").is_file() else result_root
+    original, selected = _enhanced_folder(reference_root), _enhanced_folder(result_root)
     base_csv, model_csv = _results(original), _results(selected)
     expected = DATASETS[dataset]
     if set(base_csv) != set(model_csv) or len(base_csv) != expected:
@@ -110,12 +117,12 @@ def analyze(root, model, dataset, evaluate_path=None, device=None, save=True, sh
             raise ValueError(f"Shape mismatch: {key}")
         mask = flat_mask(low)
         ni, ng, no, nn = [noise(np.clip(x, 0, 1), mask) for x in (low, normal, old, new)]
-        for value, saved, name in ((no, base_csv[key], "RetinexNet"), (nn, model_csv[key], model)):
+        for value, saved, name in ((no, base_csv[key], reference), (nn, model_csv[key], model)):
             err = _compare_saved(value, saved, "enhanced-noise", key, name)
             if err is not None:
                 errors["enhanced-noise"].append(err)
         if nn > no:
-            rows.append({"Görüntü": key, "Input": ni, "Normal": ng, "RetinexNet": no,
+            rows.append({"Görüntü": key, "Input": ni, "Normal": ng, reference: no,
                          model: nn, "Δ Noise₁": ng-ni, "Δ Noise₂": nn-no,
                          "Normal referansa uzaklık değişimi": abs(nn-ng)-abs(no-ng)})
             inputs[key] = (a, b)
@@ -137,36 +144,52 @@ def analyze(root, model, dataset, evaluate_path=None, device=None, save=True, sh
             scores_a = engine.score(rgb(a / "Enhanced.png"), low, gt)
             scores_b = engine.score(rgb(b / "Enhanced.png"), low, gt)
             for metric, label in zip(QUALITY, ("Δ PSNR ↑", "Δ SSIM ↑", "Δ LPIPS ↓")):
-                for score, saved, name in ((scores_a[metric], base_csv[key], "RetinexNet"),
+                for score, saved, name in ((scores_a[metric], base_csv[key], reference),
                                             (scores_b[metric], model_csv[key], model)):
                     err = _compare_saved(score, saved, metric, key, name)
                     if err is not None:
                         errors[metric].append(err)
                 row[label] = scores_b[metric] - scores_a[metric]
-    headers = ["Görüntü", "Input", "Normal", "RetinexNet", model, "Δ Noise₁", "Δ Noise₂",
+    headers = ["Görüntü", "Input", "Normal", reference, model, "Δ Noise₁", "Δ Noise₂",
                "Δ PSNR ↑", "Δ SSIM ↑", "Δ LPIPS ↓"]
     near = sum(row["Normal referansa uzaklık değişimi"] < 0 for row in rows)
-    print(f"{model} | {dataset}: {len(rows)}/{expected} gürültüsü artan; {near}/{len(rows)} normal ölçümüne yaklaşan.")
+    print(f"{reference} → {model} | {dataset}: {len(rows)}/{expected} gürültüsü artan; {near}/{len(rows)} normal ölçümüne yaklaşan.")
     print("Kayıtlı ölçümlere göre maksimum yeniden hesaplama farkları:",
           {name: max(vals) if vals else None for name, vals in errors.items()})
-    comparison = result_root / "Compare" / "Noise"
-    visual_dir = comparison / "Visuals" if save else None
-    if save or show:
-        _display(rows, headers, inputs, model, visual_dir=visual_dir, show=show)
+    pair = f"{reference}__vs__{model}"
+    comparisons = [folder / "Compare" / "Noise" / pair
+                   for folder in (reference_root, result_root)]
+    if show:
+        _display(rows, headers, inputs, model, reference=reference, show=True)
     if save:
-        comparison.mkdir(parents=True, exist_ok=True)
-        out = comparison / "noise_reference_comparison.csv"
-        temp = out.with_suffix(".tmp")
-        with temp.open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=headers + ["Normal referansa uzaklık değişimi"])
-            writer.writeheader()
-            writer.writerows(rows)
-        temp.replace(out)
-        print("Analiz kaydı:", out)
+        for index, comparison in enumerate(comparisons):
+            if index == 0:
+                _display(rows, headers, inputs, model, reference=reference,
+                         visual_dir=comparison / "Visuals", show=False)
+            else:
+                visuals = comparison / "Visuals"
+                visuals.mkdir(parents=True, exist_ok=True)
+                source = comparisons[0] / "Visuals"
+                expected_names = {row["Görüntü"] + ".png" for row in rows}
+                for name in expected_names:
+                    temp_visual = (visuals / name).with_suffix(".tmp")
+                    shutil.copyfile(source / name, temp_visual)
+                    temp_visual.replace(visuals / name)
+                for previous in visuals.glob("*.png"):
+                    if previous.name not in expected_names and previous.is_file():
+                        previous.unlink()
+            out = comparison / "noise_reference_comparison.csv"
+            temp = out.with_suffix(".tmp")
+            with temp.open("w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=headers + ["Normal referansa uzaklık değişimi"])
+                writer.writeheader()
+                writer.writerows(rows)
+            temp.replace(out)
+            print("Analiz kaydı:", out)
     return rows
 
 
-def _display(rows, headers, inputs, model, visual_dir=None, show=True):
+def _display(rows, headers, inputs, model, visual_dir=None, show=True, reference="RetinexNet"):
     from PIL import Image, ImageDraw
     if show:
         from IPython.display import HTML, display
@@ -184,15 +207,15 @@ def _display(rows, headers, inputs, model, visual_dir=None, show=True):
     parts.append("</tbody></table>")
     if show:
         display(HTML("".join(parts)))
-        print("Δ Noise₁ = Normal − Input | Δ Noise₂ = seçilen model − RetinexNet")
+        print(f"Δ Noise₁ = Normal − Input | Δ Noise₂ = {model} − {reference}")
     for row in rows:
         a, b = inputs[row["Görüntü"]]
         paths = (a / "Input.png", a / "Enhanced.png", b / "Enhanced.png", a / "Normal.png")
-        labels = ("Input", "RetinexNet", model, "Normal")
+        labels = ("Input", reference, model, "Normal")
         canvas = Image.new("RGB", (1280, 288), "white")
         draw = ImageDraw.Draw(canvas)
         draw.text((8, 5), f"Image {row['Görüntü']} | delta PSNR {row['Δ PSNR ↑']:+.2f} | delta SSIM {row['Δ SSIM ↑']:+.3f} | delta LPIPS {row['Δ LPIPS ↓']:+.3f}", fill="black")
-        for j, (path, label, noise_header) in enumerate(zip(paths, labels, ("Input", "RetinexNet", model, "Normal"))):
+        for j, (path, label, noise_header) in enumerate(zip(paths, labels, ("Input", reference, model, "Normal"))):
             with Image.open(path) as image:
                 image = image.convert("RGB")
                 image.thumbnail((312, 230), Image.Resampling.LANCZOS)
