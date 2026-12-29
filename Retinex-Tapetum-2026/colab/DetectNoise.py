@@ -6,11 +6,11 @@ import hashlib, urllib.request, runpy
 from google.colab import drive
 if not Path("/content/drive/MyDrive").exists():
     drive.mount("/content/drive")
-_src = Path("/content/Retinex-Tapetum-2026/_source/detect-noise-0dfdf4c214de")
+_src = Path("/content/Retinex-Tapetum-2026/_source/detect-noise-e7fed7754b71")
 _src.mkdir(parents=True, exist_ok=True)
 _base = "https://raw.githubusercontent.com/human-centered-computing/tapetum-framework/"
 _files = [
-    ("main/Retinex-Tapetum-2026/code/detect_noise.py", "detect_noise.py", "0dfdf4c214de9699260d2b308aadab839a3d56865dcff81dc7035fbeeb6694bf"),
+    ("main/Retinex-Tapetum-2026/code/detect_noise.py", "detect_noise.py", "e7fed7754b7103c784f71936d30665391b99931ef079ebd951fcad46fede0e21"),
     ("479a0bbbfcaaeb7ad4054cfee3a6b9ae1063aaa1/Retinex-Tapetum-2026/code/RetinexNet/evaluate.py", "evaluate.py", "9b96a4c00db7519d968179529e7427c34b3f90a9d250e0ddd5920d54b628c023"),
 ]
 for _url, _name, _sha in _files:
