@@ -111,6 +111,14 @@ def analyze(root, model, dataset, evaluate_path=None, device=None, save=True, sh
     errors = {m: [] for m in ("enhanced-noise", *QUALITY)}
     inputs = {}
     for key in base_csv:
+        if mode in ("PSNR", "SSIM", "LPIPS", "Noise"):
+            metric = "enhanced-noise" if mode == "Noise" else mode.lower()
+            score_a, score_b = _saved(base_csv[key], metric), _saved(model_csv[key], metric)
+            if score_a is None or score_b is None:
+                raise ValueError(f"Missing recorded {metric}: {key}")
+            worse = score_b > score_a if mode in ("LPIPS", "Noise") else score_b < score_a
+            if not worse:
+                continue
         a, b = original / "Images" / key, selected / "Images" / key
         low, normal = _load(a / "Input.npy"), _load(a / "Normal.npy")
         if not np.array_equal(low, _load(b / "Input.npy")) or not np.array_equal(normal, _load(b / "Normal.npy")):
@@ -124,19 +132,12 @@ def analyze(root, model, dataset, evaluate_path=None, device=None, save=True, sh
             err = _compare_saved(value, saved, "enhanced-noise", key, name)
             if err is not None:
                 errors["enhanced-noise"].append(err)
-        if mode in QUALITY or mode.lower() in QUALITY:
-            metric = mode.lower()
-            score_a, score_b = _saved(base_csv[key], metric), _saved(model_csv[key], metric)
-            if score_a is None or score_b is None:
-                raise ValueError(f"Missing recorded {metric}: {key}")
-            selected_row = score_b > score_a if metric == "lpips" else score_b < score_a
-        else:
-            selected_row = mode in ("Average", "All") or (mode == "Noise" and nn > no)
-        if selected_row:
-            rows.append({"Görüntü": key, "Input": ni, "Normal": ng, reference: no,
-                         model: nn, "Δ Noise₁": ng-ni, "Δ Noise₂": nn-no,
-                         "Normal referansa uzaklık değişimi": abs(nn-ng)-abs(no-ng)})
-            inputs[key] = (a, b)
+        if mode == "Noise" and nn <= no:
+            raise ValueError(f"Recomputed Noise disagrees with recorded filter: {key}")
+        rows.append({"Görüntü": key, "Input": ni, "Normal": ng, reference: no,
+                     model: nn, "Δ Noise₁": ng-ni, "Δ Noise₂": nn-no,
+                     "Normal referansa uzaklık değişimi": abs(nn-ng)-abs(no-ng)})
+        inputs[key] = (a, b)
     if rows:
         evaluator = Path(evaluate_path) if evaluate_path else Path(__file__).parent / "RetinexNet" / "evaluate.py"
         ev = runpy.run_path(str(evaluator))
