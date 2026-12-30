@@ -4,6 +4,9 @@
 
 Güncel model adı: `Retinex-Tapetum`. Refinement içeren model. Eğitim / test: `standard_panel.py`; normal eğitim devam eder, reset tarihli yedekle baştan başlar. Aşağıdaki eski deney notları tarihsel bağlamdır.
 
+**Güncel kaynak düzeni (3.5):** [model.py](model.py), ayrıştırma, RGB dikkat, işaretli uzamsal güçlendirme ve yeniden oluşturmayı içerir. [shared_refinement.py](shared_refinement.py), standart 13→64→64→3 doğrusal artık ağını ve ortak Wiener rehberini sağlar. [legacy_refinement.py](legacy_refinement.py), yalnız açıkça seçilen eski original/cnn64 yolları için ResidualBlock, ChannelGate ve ilgili ağları ayırır; bunlar standart 3.5 başlığı değildir. Aşağıdaki T25/HF26 açıklamaları tarihsel sürümlerdir. İsteğe bağlı HF23 dikkat girişi deneysel olup karşılaştırma panelinde kapalıdır. Mevcut checkpoint'ler özgün SHA-sabit kaynaklarıyla kullanılmalıdır; temizlik checkpoint geçişi değildir.
+
+
 # RetinexTapetum — Uçtan uca ortak eğitim
 
 **Veri seti profilleri ve Optuna:** ortak varsayılanlar config/config.py, veri setine özel config/config-lolv1.py gibi dosyalar. Eğitim Config ve eğitim verisi; testte Eğitilen Config, Eğitilen veri ve Test verisi bağımsız seçilir. Normal sonuçlar results altında düz isimlerle; çapraz sonuçlar resultcross/RetinexTapetum/<eğitilen>/<test edilen> altında, LOL-v2-Real_captured ve LOL-v2-Synthetic aynı seviyede saklanır. Optuna önce SSIM, sonra önceki SSIM kazanımını koruyarak LPIPS, son olarak ikisini koruyarak PSNR arar. Test setini okumaz, yalnız Train/Validation kullanır. Tüm aşamalar tamamlandıktan sonra profil kaydedilebilir.
@@ -21,7 +24,7 @@ Güncel model adı: `Retinex-Tapetum`. Refinement içeren model. Eğitim / test:
 2. **Tapetum:** RelightNet yerine RGB dikkat (sigmoid, [0,1]) ve işaretli uzamsal güçlendirme (tanh, [−1,1]). Her pikselde H, G ve Λ tek kanallıdır: H<0 için G=min_RGB(L), H≥0 için G=1−max_RGB(L); Λ=H×G. Ortak güvenli pay tüm RGB kanallarını sınırlar; renk seçiciliğini T sağlar. Yeni aydınlatma L'=L+Λ×T. Aydınlatma hem azaltılabilir hem artırılabilir; sonuç [0,1] aralığında kalır.
 3. **Wiener rehberli ayrıntı:** R ve L ayrı ayrı kanal bazlı yerel Wiener süzgecinden geçer; temiz R×L parlaklığının yerel ortalaması çıkarılarak işaretli yüksek frekans haritası üretilir. Orijinal 13 kanallı Refinement ağı bu haritayı diğer 12 girişle alır; v6 RGB dikkat ağında da 26. girdi olur; ±0.08 sınırlı RGB artık düzeltmesi yapar. Wiener filtresi sabit işlemdir, eğitilen ağ değildir.
 
-[model.py](model.py) bütün mimariyi doğrudan içerir; çalışma anında yama ya da dış model indirme yoktur. Dört ağın tamamı aynı PyTorch geri yayılımında eğitilir.
+[model.py](model.py) ayrıştırma, dikkat, uzamsal güçlendirme ve yeniden oluşturmayı içerir; Refinement ağları ayrı dosyalardadır; çalışma anında yama ya da dış model indirme yoktur. Dört ağın tamamı aynı PyTorch geri yayılımında eğitilir.
 
 ## Kayıp (cezalandırma) fonksiyonları
 
@@ -64,7 +67,7 @@ Adam, tek optimizer, varsayılan LR 0.0001, gradyan normu sınırı 1.0. Ortak b
 
 **64 özellik kanallı kapasite varyantı (v5):** Varsayılan base=64 için 377.879 eğitilebilir parametre (önceki V4: 292.679; +85.200). Yalnız gizli özellik genişlikleri değişir: T 25→64→64→3, H 12→64→64→64→64→1. DecomNet 64 ve Refinement varsayılan 32 özellik kanalı olarak sabit kalır. H/G/Λ tek, T ve Lₜ üç kanallıdır; matematiksel formül değişmez. Kayıp protokolü `joint-rgb-tapetum-structure-chroma1-v2`: yalnız kromatik tutarlılık katsayısı 0.12 yerine 1; diğer kayıplar değişmez. Yeni mimari ayrı eğitim gerektirir; önceki V4 checkpoint ve sonuçları korunmalıdır.
 
-**İşaretli Wiener yüksek frekans girdisi (v6):** T artık 26→64→64→3 kanallıdır. 26. girdi, düşük ışıklı görüntüden türetilen R ve L ile mevcut Wiener işleminden elde edilen tek kanallı işaretli yüksek frekans haritasıdır; eğitimde kırpılan görüntü, testte tam görüntüyle aynı uzamsal boyuttadır. Dokuz genel bağlam özelliği eskisi gibi kırpmadan önce tam düşük ışık görüntüsünden hesaplanır. RGB yardımcı kayıp yolunda bu girdi de gradyandan ayrılır. Chroma=1 dahil kayıp katsayıları, H/G/Λ, Refinement ve matematiksel aydınlatma denklemi değişmez. Varsayılan eğitilebilir parametre sayısı 378.455 (+576). Yeni mimari kimliği `joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-hf26-v6` ile ayrı eğitim gerekir. Tarihsel v5 yüklemeleri özgün protokol ve kodla yapılır; özel tarihsel yükleyiciler için `attention_high_frequency=False` seçeneği eski 25 kanallı tensör düzenini korur. Otomatik ağırlık uyarlaması yoktur.
+**Tarihsel işaretli Wiener yüksek frekans girdisi (v6):** T artık 26→64→64→3 kanallıdır. 26. girdi, düşük ışıklı görüntüden türetilen R ve L ile mevcut Wiener işleminden elde edilen tek kanallı işaretli yüksek frekans haritasıdır; eğitimde kırpılan görüntü, testte tam görüntüyle aynı uzamsal boyuttadır. Dokuz genel bağlam özelliği eskisi gibi kırpmadan önce tam düşük ışık görüntüsünden hesaplanır. RGB yardımcı kayıp yolunda bu girdi de gradyandan ayrılır. Chroma=1 dahil kayıp katsayıları, H/G/Λ, Refinement ve matematiksel aydınlatma denklemi değişmez. Varsayılan eğitilebilir parametre sayısı 378.455 (+576). Yeni mimari kimliği `joint-3c-rgb-wiener-single-lambda-rich-h-global-attention-width64-hf26-v6` ile ayrı eğitim gerekir. Tarihsel v5 yüklemeleri özgün protokol ve kodla yapılır; özel tarihsel yükleyiciler için `attention_high_frequency=False` seçeneği eski 25 kanallı tensör düzenini korur. Otomatik ağırlık uyarlaması yoktur.
 
 ## Bağımsız model klasörü (Colab paneli ve proje üst klasörü olmadan)
 

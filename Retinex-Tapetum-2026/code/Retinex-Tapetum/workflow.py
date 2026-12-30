@@ -5,7 +5,8 @@ import numpy as np
 from PIL import Image
 import torch
 from shared_refinement import SharedRefinement, CONTRACT, features as shared_features, objective as shared_objective
-from model import RetinexTapetum,TapetumAttention,CNN64Refinement
+from model import RetinexTapetum, TapetumAttention
+from legacy_refinement import CNN64Refinement
 from joint_losses import joint_objective,decomposition_objective,WEIGHTS,LOSS_PROTOCOL
 from losses import charbonnier_loss,ssim_loss
 from config import JOINT_DEFAULTS,load_profile,dataset_label
@@ -19,7 +20,7 @@ BLIND=('niqe','brisque','pi','loe')
 NOISE=('reflectance-noise','illumination-noise','relit-noise','enhanced-noise')
 OPTIONS=FULL+BLIND+NOISE+('performance','visual')
 EVAL_PIN='c7cdef4a1ab0e470a675980b31d868dcb7a24aa6'
-SOURCE_FILES=('model.py', 'joint_losses.py', 'losses.py', 'config.py', 'config/config.py', 'workflow.py', 'evaluate_metrics.py', 'refinement_experiment.py', 'shared_refinement.py', 'inference_controls.py')
+SOURCE_FILES=('model.py', 'joint_losses.py', 'losses.py', 'config.py', 'config/config.py', 'workflow.py', 'evaluate_metrics.py', 'refinement_experiment.py', 'shared_refinement.py', 'inference_controls.py', 'legacy_refinement.py')
 # Explicit historical 25-channel training sources; accepted ONLY for inference.
 # Resume remains the strict current architecture/loss/source protocol.
 LEGACY_INFERENCE_SOURCES = [('ba204b9284a32ebb1c305c8f4aef59917b1861c2',
