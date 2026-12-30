@@ -1,7 +1,11 @@
 """
 RetinexTapetum.
 
-Joint RGB-decomposition, Tapetum amplification and Wiener-guided refinement.
+EN: RGB Retinex decomposition, T22 RGB attention, signed spatial H and reconstruction.
+TR: RGB Retinex ayrıştırması, T22 RGB dikkat, işaretli uzamsal H ve yeniden oluşturma.
+The standard 3.5 panel selects the common SharedRefinement head; legacy heads
+are isolated in legacy_refinement.py.
+3.5 paneli ortak SharedRefinement ağını seçer; eski başlıklar ayrı dosyadadır.
 """
 
 import math
@@ -9,71 +13,12 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-
-def rgb_to_luminance(x):
-    """Convert RGB tensors to luminance while leaving single-channel maps unchanged."""
-    if x.size(1) == 1:
-        return x
-    return 0.299 * x[:, 0:1] + 0.587 * x[:, 1:2] + 0.114 * x[:, 2:3]
-
-
-class DepthwiseSeparableConv(nn.Module):
-    """
-    Efficient convolution block.
-
-    The depthwise convolution extracts spatial patterns per channel, then the
-    1x1 pointwise convolution mixes channels. This keeps the model fast while
-    preserving most of the representational power needed for enhancement.
-    """
-
-    def __init__(self, in_ch, out_ch, activation=True):
-        super().__init__()
-        layers = [
-            nn.Conv2d(in_ch, in_ch, 3, 1, 1, groups=in_ch),
-            nn.Conv2d(in_ch, out_ch, 1),
-        ]
-        if activation:
-            layers.append(nn.ReLU(inplace=True))
-        self.block = nn.Sequential(*layers)
-
-    def forward(self, x):
-        return self.block(x)
-
-
-class ResidualBlock(nn.Module):
-    """Residual feature block used to refine features without losing input detail."""
-
-    def __init__(self, channels):
-        super().__init__()
-        self.body = nn.Sequential(
-            DepthwiseSeparableConv(channels, channels),
-            DepthwiseSeparableConv(channels, channels, activation=False),
-        )
-
-    def forward(self, x):
-        return F.relu(x + self.body(x), inplace=True)
-
-
-class ChannelGate(nn.Module):
-    """Channel attention block that learns which feature channels matter most."""
-
-    def __init__(self, channels, reduction=4):
-        super().__init__()
-        hidden = max(channels // reduction, 4)
-        self.gate = nn.Sequential(
-            nn.AdaptiveAvgPool2d(1),
-            nn.Conv2d(channels, hidden, 1),
-            nn.ReLU(inplace=True),
-            nn.Conv2d(hidden, channels, 1),
-            nn.Sigmoid(),
-        )
-
-    def forward(self, x):
-        return x * self.gate(x)
-
-
-# RetinexNet-3C topology, PyTorch port; maximum-RGB input channel omitted.
+# EN: RetinexNet-3C RGB-only PyTorch topology: 3→64→6, preserving height/width.
+# TR: RetinexNet-3C RGB girişi: 3→64→6; en/boy değişmez, max-RGB girişi yok.
 class DecomNet(nn.Module):
+    """EN: Split RGB into RGB reflectance R and illumination L (sigmoid).
+    TR: RGB görüntüyü üçer kanallı R ve L temsillerine ayırır (sigmoid).
+    """
     def __init__(self, in_ch=3, base=64):
         super().__init__()
         if in_ch!=3 or base!=64:raise ValueError("RetinexNet-3C topology requires RGB and 64 features")
@@ -85,7 +30,11 @@ class DecomNet(nn.Module):
 
 
 class TapetumAttention(nn.Module):
-    """RGB attention from low RGB, illumination, darkness and 15 RGB features; no reflectance input."""
+    """EN: T22 = RGB input (3), L (3), D (1), chroma (3), local mean (3)
+    and global context (9). No reflectance input; optional HF23 is experimental.
+    TR: T22 = RGB (3), L (3), D (1), renk oranı (3), yerel ortalama (3),
+    küresel bağlam (9). R girişi yok; isteğe bağlı HF23 deneysel.
+    """
     def __init__(self, high_frequency=False):
         super().__init__()
         self.high_frequency = high_frequency
@@ -101,9 +50,16 @@ class TapetumAttention(nn.Module):
 
     @staticmethod
     def global_features(x):
+        """EN: Nine whole-image statistics before cropping: mean, std, quantiles.
+        TR: Kesit almadan önce tam görüntüden 9 istatistik: ortalama, std, yüzdelik.
+        """
+        # EN: Flatten spatial dimensions only, retaining batch and RGB.
+        # TR: Sadece uzamsal boyutları düzleştir; batch ve RGB kanallarını koru.
         flat = x.flatten(2)
         mean = flat.mean(dim=-1)
         std = flat.std(dim=-1, unbiased=False)
+        # EN: Quantiles use the arithmetic RGB mean, not weighted luminance.
+        # TR: Yüzdelikler ağırlıklı parlaklık değil aritmetik RGB ortalaması kullanır.
         intensity = flat.mean(dim=1)
         quantiles = torch.quantile(intensity, x.new_tensor([0.1, 0.5, 0.9]), dim=1).T
         return torch.cat([mean, std, quantiles], dim=1).view(x.shape[0], 9, 1, 1)
@@ -111,24 +67,34 @@ class TapetumAttention(nn.Module):
     def forward(self, x, L, D, context=None, *, frequency_high=None):
         if context is None:
             context = self.global_features(x)
+        # EN: Per-pixel color ratios, stabilized in dark regions by 0.025.
+        # TR: Piksel renk oranları; karanlık bölgelerde 0,025 ile dengelenir.
         chroma = x / (x.mean(dim=1, keepdim=True) + 0.025)
+        # EN: 7×7 RGB neighborhood; preserve resolution, exclude padded values.
+        # TR: 7×7 RGB komşuluk; çözünürlüğü koru, dolguyu ortalamaya katma.
         local = F.avg_pool2d(x, 7, stride=1, padding=3, count_include_pad=False)
+        # EN: Broadcast nine global scalars to the crop; no new statistics.
+        # TR: 9 genel istatistiği kesite yay; yeni istatistik hesaplama.
         context = context.expand(-1, -1, x.shape[-2], x.shape[-1])
         features = [x, L, D, chroma, local, context]
         if self.high_frequency:
             if frequency_high is None or frequency_high.shape != D.shape:
                 raise ValueError("RGB Tapetum requires one aligned signed Wiener high-frequency channel")
             features.append(frequency_high)
+        # EN: Concatenate along channels; CNN returns RGB attention T in [0,1].
+        # TR: Kanal ekseninde birleştir; CNN [0,1] aralığında RGB T üretir.
         return torch.sigmoid(self.net(torch.cat(features, dim=1)))
 
 
 def spatial_budgets(L):
-    """Shared signed RGB-safe budgets: every channel must remain in [0,1]."""
+    """EN: Shared signed RGB-safe budgets; TR: RGB sınırlarını koruyan ortak pay."""
     return L.amin(dim=1, keepdim=True), 1.0 - L.amax(dim=1, keepdim=True)
 
 
 class LambdaMap(nn.Module):
-    """One signed spatial coefficient per pixel; contrast-rich 12→64→64→64→64→1 CNN."""
+    """EN: Twelve contrast-rich inputs; one signed H coefficient per pixel.
+    TR: Kontrast içeren 12 giriş; her piksel için işaretli tek H katsayısı.
+    """
     def __init__(self, in_ch=12, base=64):
         super().__init__()
         if in_ch != 12 or base != 64:
@@ -150,7 +116,12 @@ class LambdaMap(nn.Module):
 
     @staticmethod
     def features(L, dark_prior, low):
-        """Twelve low-input-only cues; contrast expansion leaves the physical L unchanged."""
+        """EN: Twelve low-input-only cues; L itself remains unchanged.
+        TR: Düşük ışık girdisinden 12 özellik; fiziksel L temsilini değiştirmez.
+        """
+        # EN/TR: Use the common luminance conversion / Ortak parlaklık dönüşümü.
+        from shared_refinement import rgb_to_luminance
+
         def avg(x, k):
             return F.avg_pool2d(x, k, stride=1, padding=k // 2, count_include_pad=False)
         def contrast(x, k):
@@ -166,75 +137,13 @@ class LambdaMap(nn.Module):
                           contrast(log_x, 7), contrast(log_x, 15)], dim=1)
 
     def forward(self, L, dark_prior, low, return_maps=False):
+        # EN: H∈[-1,1]; choose the safe darkening/brightening budget G.
+        # TR: H∈[-1,1]; karartma veya aydınlatma için güvenli G payını seç.
         H = self.net(self.features(L, dark_prior, low))
         lower, headroom = spatial_budgets(L)
         G = torch.where(H < 0, lower, headroom)
         spatial = H * G
         return (spatial, H, headroom) if return_maps else spatial
-
-
-class ColorRefinement(nn.Module):
-    """
-    Residual head that repairs color and fine detail after Retinex reconstruction.
-
-    The tanh output is scaled by 0.08 so this branch makes controlled corrections
-    instead of overwriting the physically motivated R * L_t reconstruction.
-    """
-
-    def __init__(self, in_ch=13, base=24, alpha=None):
-        super().__init__()
-        from config import JOINT_DEFAULTS
-        self.alpha=JOINT_DEFAULTS["refinement_alpha"] if alpha is None else float(alpha)
-        self.residual_mode="tanh"
-        self.net = nn.Sequential(
-            DepthwiseSeparableConv(in_ch, base),
-            ResidualBlock(base),
-            ChannelGate(base),
-            nn.Conv2d(base, 3, 3, 1, 1),
-        )
-
-    def forward(self, x):
-        raw=self.net(x)
-        return raw if self.residual_mode=="linear" else self.alpha * torch.tanh(raw)
-
-
-class CNN64Refinement(nn.Module):
-    """RGB Tapetum-style 13 → 64 → 64 → 3 residual head."""
-    def __init__(self):
-        super().__init__()
-        self.alpha=1.0
-        self.residual_mode="linear"
-        self.net=nn.Sequential(
-            nn.Conv2d(13,64,3,padding=1), nn.LeakyReLU(.1),
-            nn.Conv2d(64,64,3,padding=1), nn.LeakyReLU(.1),
-            nn.Conv2d(64,3,1))
-        nn.init.zeros_(self.net[-1].weight)
-        nn.init.zeros_(self.net[-1].bias)
-
-    def forward(self,x):
-        raw=self.net(x)
-        return raw if self.residual_mode=="linear" else self.alpha*torch.tanh(raw)
-
-
-def local_mean(x,window):
-    pad=window//2
-    return F.avg_pool2d(F.pad(x,(pad,pad,pad,pad),mode='replicate'),window,stride=1)
-
-def wiener_guide(low,r,l,pool=15,window=3,strength=1.0):
-    y=rgb_to_luminance(low)
-    gy,gx=torch.gradient(local_mean(y,3),dim=(-2,-1))
-    edge=local_mean(torch.sqrt(gy.square()+gx.square()),7)
-    mask=edge<=torch.quantile(edge.flatten(1),.2,dim=1).view(-1,1,1,1)
-    mask=mask.to(r.dtype)
-    def clean(x):
-        m=local_mean(x,window)
-        variance=(local_mean(x.square(),window)-m.square()).clamp_min(0)
-        noise=(variance*mask).sum((-2,-1),keepdim=True)/mask.sum((-2,-1),keepdim=True).clamp_min(1)
-        gain=(1-strength*noise/(variance+1e-12)).clamp_min(0)
-        return m+gain*(x-m)
-    rc,lc=clean(r),clean(l)
-    y=rgb_to_luminance(rc*lc)
-    return rc,lc,y-local_mean(y,pool)
 
 
 class RetinexTapetum(nn.Module):
@@ -261,6 +170,9 @@ class RetinexTapetum(nn.Module):
         self.decom_net = DecomNet(in_ch=3, base=64)
         self.tapetum_net = TapetumAttention(high_frequency=attention_high_frequency)
         self.lambda_map_net = LambdaMap(in_ch=12, base=64)
+        # EN: Original head remains an explicit legacy CLI option; panel uses shared64.
+        # TR: Original başlık eski CLI seçeneğidir; standart panel shared64 kullanır.
+        from legacy_refinement import ColorRefinement
         self.refine_net = ColorRefinement(
             in_ch=13,
             base=max(base // 2, 16),
@@ -268,15 +180,18 @@ class RetinexTapetum(nn.Module):
 
     def forward(self, low, high=None, attention_context=None, attention_mode="learned", refinement_enabled=True):
         """Run enhancement; when high is provided, also return training-only terms."""
-        # Retinex decomposition separates scene content from illumination.
+        # EN: Separate low-light input into task-oriented R/L representations.
+        # TR: Düşük ışığı göreve özgü R/L temsillerine ayır.
         R_low, L_low = self.decom_net(low)
 
-        # Detail and darkness cues guide where amplification should happen.
-        from shared_refinement import wiener_guide as shared_guide
-        clean_R, clean_L, y_high = (shared_guide if getattr(self.refine_net,'shared_contract',None) else wiener_guide)(low, R_low, L_low)
+        # EN: Wiener detail and illumination-derived darkness; HF is not in T22.
+        # TR: Wiener ayrıntı ve L'den karanlık; HF standart T22 girişinde yok.
+        from shared_refinement import rgb_to_luminance, wiener_guide
+        clean_R, clean_L, y_high = wiener_guide(low, R_low, L_low)
         dark_prior = torch.clamp(1.0 - rgb_to_luminance(L_low), 0.0, 1.0)
 
-        # Attention says where to amplify; lambda_map says how strongly.
+        # EN: T provides RGB weighting; Λ provides signed spatial magnitude.
+        # TR: T RGB ağırlığı, Λ işaretli uzamsal değişim büyüklüğüdür.
         T = self.tapetum_net(low, L_low, dark_prior, attention_context,
                              frequency_high=y_high)
         if attention_mode == "ones":
@@ -287,18 +202,22 @@ class RetinexTapetum(nn.Module):
             raise ValueError("Unknown attention mode")
         lambda_map, H, D = self.lambda_map_net(L_low, dark_prior, low, return_maps=True)
 
-        # Tapetum illumination update: active, spatially adaptive light reuse.
+        # EN: L_t = L + Λ×T; I_base = R×L_t.
+        # TR: Aydınlatma güncellemesi ve temel Retinex yeniden oluşturma.
         tapetum = lambda_map * T
         L_t = L_low + tapetum
         base_enh = R_low * L_t
 
-        # Final residual correction restores small color/detail errors.
+        # EN: Standard shared head uses low/Base/R/L/HF (13 channels).
+        # TR: Standart ortak ağ low/Base/R/L/HF (13 kanal) kullanır.
+        # Explicit historical heads retain their own T/Λ input contract.
         from shared_refinement import features as shared_features
         refine_input = shared_features(low,base_enh,R_low,L_low,y_high) if getattr(self.refine_net,'shared_contract',None) else torch.cat([low, base_enh, T, lambda_map.expand_as(T), y_high], dim=1)
         residual = self.refine_net(refine_input) if refinement_enabled else torch.zeros_like(base_enh)
         enhanced = torch.clamp(base_enh + residual, 0.0, 1.0)
 
-        # Keep intermediate maps for visualization, debugging, and losses.
+        # EN: Retain inspectable intermediate maps, not causal proof.
+        # TR: Görselleştirme ve kayıp hesabına yönelik ara haritaları sakla.
         out = {
             "enhanced": enhanced,
             "raw_enhanced": base_enh + residual,
@@ -321,7 +240,8 @@ class RetinexTapetum(nn.Module):
         }
 
         if high is not None:
-            # Training uses the normal-light pair to regularize decomposition.
+            # EN: Paired normal input is training-only; inference is low-input-only.
+            # TR: Normal eş yalnız eğitimde; çıkarım sadece düşük ışıkla yapılır.
             R_high, L_high = self.decom_net(high)
             out.update(
                 {

@@ -6,7 +6,7 @@ import workflow as w
 from joint_losses import WEIGHTS,multiscale_signed_gradient_loss,lab_chroma_loss,color_residual_loss,edge_aware_noise_loss
 from losses import charbonnier_loss,ssim_loss
 from config import JOINT_DEFAULTS,load_profile,dataset_label
-from model import CNN64Refinement
+from legacy_refinement import CNN64Refinement
 from shared_refinement import SharedRefinement, CONTRACT, features as shared_features, objective as shared_objective
 
 def objective(final,normal,low,gradient=0.,color=0.,ssim_weight=.35,edge_noise_weight=0.):

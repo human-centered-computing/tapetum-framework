@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from config import load_profile,HPO_DEFAULTS,dataset_key,dataset_label,CONFIG_DIR
-from model import RetinexTapetum,CNN64Refinement
+from model import RetinexTapetum
 from joint_losses import joint_objective,WEIGHTS
 from losses import charbonnier_loss,ssim_loss
 from shared_refinement import SharedRefinement, features as shared_features, objective as shared_objective

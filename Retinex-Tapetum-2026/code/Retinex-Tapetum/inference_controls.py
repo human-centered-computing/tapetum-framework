@@ -16,13 +16,13 @@ def infer(model,low,selected):
     """Same learned forward when all on; otherwise physically explicit bypasses."""
     if all(selected.values()):return model(low)
     import torch
-    from model import rgb_to_luminance,wiener_guide,spatial_budgets
+    from model import spatial_budgets
+    from shared_refinement import rgb_to_luminance, wiener_guide
     R,L=model.decom_net(low)
     D=(1-rgb_to_luminance(L)).clamp(0,1)
     lower,upper=spatial_budgets(L)
     if selected['refinement'] or selected['wiener_high_frequency']:
-        from shared_refinement import wiener_guide as shared_guide
-        clean_R,clean_L,hf=(shared_guide if getattr(model.refine_net,'shared_contract',None) else wiener_guide)(low,R,L)
+        clean_R,clean_L,hf=wiener_guide(low,R,L)
     else:
         clean_R,clean_L,hf=R,L,torch.zeros_like(D)
     if not selected['wiener_high_frequency']:hf=torch.zeros_like(hf)
